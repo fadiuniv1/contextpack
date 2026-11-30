@@ -6,6 +6,8 @@ All notable changes to this project are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-30
+
 ### Fixed
 
 - `--ask` text now counts toward the reserved budget, so a long question cannot push the generated prompt past its token budget.
