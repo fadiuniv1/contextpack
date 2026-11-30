@@ -11,6 +11,33 @@ const BEARER = /\b(Bearer\s+)([A-Za-z0-9._~-]{12,})\b/gi;
 const JWT = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
 const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g;
 
+const HIGH_CONFIDENCE = [
+  ['provider token', PROVIDER_KEYS],
+  ['GitHub token', GITHUB_TOKEN],
+  ['AWS key', AWS_KEY],
+  ['bearer token', BEARER],
+  ['JWT', JWT],
+  ['private key', PRIVATE_KEY],
+];
+
+/**
+ * Locations of high-confidence secrets. Generic key/value pairs are not
+ * included: too many repositories contain harmless examples like API_KEY=dev.
+ */
+export function findHighConfidenceSecrets(text) {
+  const findings = [];
+  for (const [rule, pattern] of HIGH_CONFIDENCE) {
+    pattern.lastIndex = 0;
+    let match;
+    while ((match = pattern.exec(String(text))) !== null) {
+      const line = text.slice(0, match.index).split('\n').length;
+      findings.push({ rule, line });
+      if (match[0].length === 0) pattern.lastIndex += 1;
+    }
+  }
+  return findings.sort((a, b) => a.line - b.line || a.rule.localeCompare(b.rule));
+}
+
 export function redactSecrets(text, enabled = true) {
   if (!enabled || !text) return text;
 

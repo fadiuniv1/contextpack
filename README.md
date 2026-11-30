@@ -201,7 +201,12 @@ Redaction is on by default. It masks key-value secrets such as API_KEY values, p
 ~~~bash
 # Only for repositories you know are clean
 npx contextpack-cli . --no-redact -o context.md
+
+# Refuse to produce output when a likely secret is present
+npx contextpack-cli . --strict-redact -o context.md
 ~~~
+
+With `--strict-redact`, high-confidence matches such as provider tokens, JWTs and private key blocks stop the run with exit code 3. The error names the file and line without printing the secret. Generic key names like `API_KEY=dev` are only masked, so they do not fail ordinary repositories.
 
 This is a safety net, not a guarantee. Always review the output before sharing it with any external service.
 
@@ -344,6 +349,9 @@ npx contextpack-cli . --format json -o context.json
 
 # Reproducible, no timestamp
 npx contextpack-cli . --no-date -o context.md
+
+# Copy straight to the clipboard instead of a file
+npx contextpack-cli . -c
 ~~~
 
 ---
@@ -361,6 +369,10 @@ npx contextpack-cli . --no-date -o context.md
 **My file became an outline** — it exceeded the per-file cap. Use --max-file-tokens 0 to include full files, or --focus that file so it ranks higher.
 
 **Almost everything is omitted** — lower the reserve with --reserve, raise the budget, or use --include to narrow the candidate set.
+
+**No clipboard tool found** — install `wl-copy`, `xclip` or `xsel` on Linux. macOS uses `pbcopy`; Windows uses PowerShell or `clip.exe`.
+
+**strict redaction stopped the run** — a high-confidence secret was found in an output file. Fix the source and run again, or omit `--strict-redact` if the value is only a test fixture.
 
 **A secret was still included** — redaction is pattern-based. Review the output and remove anything sensitive manually before sharing.
 
@@ -398,7 +410,7 @@ gitingest and code2prompt are also good options if you prefer their ecosystems o
 - [x] Task-aware ranking and outlines
 - [ ] Exact local tokenizer adapters
 - [x] Git-aware relevance scoring from commit history
-- [ ] Clipboard output
+- [x] Clipboard output
 
 Ideas and pull requests are welcome. Open an issue first for anything large.
 

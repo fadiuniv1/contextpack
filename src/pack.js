@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { matchesAny, toPosix } from './glob.js';
 import { isIgnored, parseIgnoreFile } from './gitignore.js';
 import { countLines, estimateTokens } from './tokens.js';
-import { redactSecrets } from './redact.js';
+import { findHighConfidenceSecrets, redactSecrets } from './redact.js';
 
 export const DEFAULT_BUDGET = 8000;
 export const DEFAULT_MAX_BYTES = 512 * 1024;
@@ -440,10 +440,12 @@ export function buildContext(root, options = {}) {
       const kept = content.split('\n').slice(0, maxLines).join('\n');
       content = `${kept}\n… [${originalLines - maxLines} more lines omitted by contextpack]`;
     }
+    const secretFindings = findHighConfidenceSecrets(content);
     content = redactSecrets(content, redact);
     return {
       rel: file.rel,
       content,
+      secretFindings,
       tokens: estimateTokens(content),
       lines: Math.min(originalLines, maxLines || originalLines),
       depth: file.rel.split('/').length - 1,
@@ -531,5 +533,12 @@ export function buildContext(root, options = {}) {
     },
     files: selected,
     skipped,
+    secrets: selected.flatMap((item) =>
+      (item.secretFindings || []).map((finding) => ({
+        path: item.rel,
+        line: finding.line,
+        rule: finding.rule,
+      })),
+    ),
   };
 }

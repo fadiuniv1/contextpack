@@ -26,3 +26,17 @@ test('inline values still work for other options', () => {
   assert.equal(options.budget, 100);
   assert.equal(options.format, 'json');
 });
+
+test('clipboard and strict redaction flags parse', () => {
+  const options = parseArgs(['-c', '--strict-redact']);
+  assert.equal(options.clipboard, true);
+  assert.equal(options.strictRedact, true);
+});
+
+test('clipboard cannot be combined with out', () => {
+  assert.throws(() => parseArgs(['-c', '-o', 'context.md']), /cannot be combined/);
+});
+
+test('strict redaction cannot be combined with no-redact', () => {
+  assert.throws(() => parseArgs(['--strict-redact', '--no-redact']), /cannot be combined/);
+});

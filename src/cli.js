@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { copyToClipboard } from './clipboard.js';
 import { buildContext, DEFAULT_BUDGET, DEFAULT_MAX_LINES } from './pack.js';
 import { languageOf } from './pack.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 
 const PROFILES = { '8k': 8000, '32k': 32000, '128k': 128000, '200k': 200000 };
 
@@ -14,6 +15,7 @@ Usage:
 
 Options:
   -o, --out <file>       Write to a file instead of stdout
+  -c, --clipboard        Copy the output to the system clipboard
   -b, --budget <n>       Token budget, 0 = unlimited (default: ${DEFAULT_BUDGET})
       --reserve <n>      Tokens left for your question and the answer (default: 12%, max 4000)
       --no-reserve       Use the whole budget for files (not recommended)
@@ -32,6 +34,7 @@ Options:
       --no-gitignore     Do not apply .gitignore rules
       --no-history       Do not boost files with recent Git activity
       --no-redact        Do not redact secrets
+      --strict-redact    Fail with exit code 3 if a likely secret is found
       --no-date          Omit the timestamp for reproducible output
   -v, --version          Print version
   -h, --help             Show this help
@@ -66,6 +69,8 @@ export function parseArgs(argv) {
     respectGitignore: true,
     history: true,
     redact: true,
+    strictRedact: false,
+    clipboard: false,
     date: true,
     profile: null,
     task: '',
@@ -105,6 +110,10 @@ export function parseArgs(argv) {
       case '-o':
       case '--out':
         options.out = take();
+        break;
+      case '-c':
+      case '--clipboard':
+        options.clipboard = true;
         break;
       case '-b':
       case '--budget':
@@ -185,6 +194,9 @@ export function parseArgs(argv) {
       case '--no-redact':
         options.redact = false;
         break;
+      case '--strict-redact':
+        options.strictRedact = true;
+        break;
       case '--':
         positional.push(...argv.slice(i + 1));
         i = argv.length;
@@ -198,6 +210,12 @@ export function parseArgs(argv) {
   if (positional.length > 1) throw new UsageError(`Expected at most one path, got: ${positional.join(', ')}`);
   if (positional.length === 1) options.path = positional[0];
   if (options.profile && !options.budgetExplicit) options.budget = PROFILES[options.profile];
+  if (options.clipboard && options.out) {
+    throw new UsageError('--clipboard cannot be combined with --out');
+  }
+  if (options.strictRedact && !options.redact) {
+    throw new UsageError('--strict-redact cannot be combined with --no-redact');
+  }
   return options;
 }
 
@@ -267,6 +285,7 @@ export function formatJson(ctx) {
       originalTokens: file.originalTokens ?? file.tokens,
     })),
     omitted: ctx.skipped.map((file) => ({ path: file.rel, tokens: file.tokens, reason: file.reason })),
+    secrets: ctx.secrets.map((item) => ({ path: item.path, line: item.line, rule: item.rule })),
   }, null, 2)}\n`;
 }
 
@@ -324,6 +343,15 @@ export function main(argv) {
       ask: options.ask,
     });
 
+    if (options.strictRedact && ctx.secrets.length > 0) {
+      const lines = ctx.secrets.slice(0, 20).map((item) => `  ${item.path}:${item.line} (${item.rule})`);
+      if (ctx.secrets.length > 20) lines.push(`  … and ${ctx.secrets.length - 20} more`);
+      process.stderr.write(
+        `contextpack: found ${ctx.secrets.length} likely secret(s) in output files:\n${lines.join('\n')}\n`,
+      );
+      return 3;
+    }
+
     const output = options.list
       ? formatList(ctx)
       : options.format === 'json'
@@ -332,13 +360,16 @@ export function main(argv) {
           ? formatPlain(ctx)
           : formatMarkdown(ctx);
 
+    const reserveNote = ctx.meta.reserved ? `, ${formatCount(ctx.meta.reserved)} reserved` : '';
+    const outlineNote = ctx.meta.outlined ? `, ${ctx.meta.outlined} outlines` : '';
+    const summary = `${ctx.meta.included} files, ~${formatCount(ctx.meta.usedTokens)} tokens${reserveNote}${outlineNote}`;
+
     if (options.out) {
       fs.writeFileSync(path.resolve(options.out), output, 'utf8');
-      const reserveNote = ctx.meta.reserved ? `, ${formatCount(ctx.meta.reserved)} reserved` : '';
-      const outlineNote = ctx.meta.outlined ? `, ${ctx.meta.outlined} outlines` : '';
-      process.stdout.write(
-        `Wrote ${options.out} — ${ctx.meta.included} files, ~${formatCount(ctx.meta.usedTokens)} tokens${reserveNote}${outlineNote}\n`,
-      );
+      process.stdout.write(`Wrote ${options.out} — ${summary}\n`);
+    } else if (options.clipboard) {
+      copyToClipboard(output);
+      process.stdout.write(`Copied to clipboard — ${summary}\n`);
     } else {
       process.stdout.write(output);
     }

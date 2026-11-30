@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { redactSecrets } from '../src/redact.js';
+import { findHighConfidenceSecrets, redactSecrets } from '../src/redact.js';
 
 test('redacts key/value secrets but keeps the key name', () => {
   const input = 'API_KEY=supersecretvalue123\nPORT=3000';
@@ -24,4 +24,23 @@ test('redacts private key blocks', () => {
 test('can be disabled', () => {
   const input = 'API_KEY=abc123def456ghi789';
   assert.equal(redactSecrets(input, false), input);
+});
+
+test('finds high-confidence secrets with line numbers', () => {
+  const input = 'safe line\ntoken = ghp_abcdefghijklmnopqrstuvwxyz0123456789\n';
+  const found = findHighConfidenceSecrets(input);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].rule, 'GitHub token');
+  assert.equal(found[0].line, 2);
+});
+
+test('generic key names are not high-confidence secrets', () => {
+  assert.deepEqual(findHighConfidenceSecrets('API_KEY=dev\nPORT=3000'), []);
+});
+
+test('finds private keys', () => {
+  const input = '-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----';
+  const found = findHighConfidenceSecrets(input);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].rule, 'private key');
 });

@@ -6,6 +6,14 @@ All notable changes to this project are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
+### Added
+
+- `-c` / `--clipboard` copies the generated context to the system clipboard.
+- `--strict-redact` exits with code 3 when a high-confidence secret is found,
+  naming the file and line without printing the secret itself.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added
