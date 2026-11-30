@@ -177,6 +177,42 @@ function git(args, cwd) {
   });
 }
 
+/**
+ * Recent commit activity per file. This is only a ranking bonus: a file with
+ * no history still takes part in every pack. The log is capped so large repos
+ * stay fast, and a missing Git repository is not an error.
+ */
+export function gitHistoryScores(root) {
+  let output;
+  try {
+    output = git(['log', '--format=%H', '--name-only', '-n', '200'], path.resolve(root));
+  } catch {
+    return new Map();
+  }
+
+  const entries = new Map();
+  let commits = 0;
+  for (const line of output.split(/\r?\n/)) {
+    const text = line.trim();
+    if (/^[0-9a-f]{40}$/.test(text)) {
+      commits += 1;
+      continue;
+    }
+    if (!text) continue;
+    const rel = toPosix(text);
+    const previous = entries.get(rel) || { count: 0, newest: 0 };
+    entries.set(rel, { count: previous.count + 1, newest: Math.max(previous.newest, commits) });
+  }
+
+  const scores = new Map();
+  for (const [rel, info] of entries) {
+    const age = info.newest - 1;
+    const recency = Math.max(0, 400 - age * 20);
+    scores.set(rel, Math.min(1200, info.count * 40 + recency));
+  }
+  return scores;
+}
+
 /** Changed files (staged, unstaged and untracked) relative to the given root. */
 export function changedFiles(root, ref = 'HEAD') {
   const absoluteRoot = path.resolve(root);
@@ -251,10 +287,11 @@ export function fileTree(paths) {
   return lines.join('\n');
 }
 
-function scoreFile(rel, depth, focus, changed) {
+function scoreFile(rel, depth, focus, changed, history) {
   let score = 0;
   if (changed && changed.has(rel)) score += 20000;
   if (matchesAny(rel, focus)) score += 10000;
+  if (history) score += history.get(rel) || 0;
 
   const ext = path.extname(rel).toLowerCase();
   if (CODE_EXT.has(ext)) score += 100;
@@ -364,6 +401,7 @@ export function buildContext(root, options = {}) {
     maxFileTokens,
     noOutline = false,
     ask = '',
+    useHistory = true,
   } = options;
 
   if (!Number.isFinite(budget) || budget < 0) throw new Error('budget must be a non-negative number');
@@ -385,6 +423,7 @@ export function buildContext(root, options = {}) {
     ? (budget === 0 ? 0 : Math.max(1, Math.floor(usable * DEFAULT_FILE_CAP_RATIO)))
     : maxFileTokens;
   const terms = taskTerms(task);
+  const historyScores = useHistory ? gitHistoryScores(root) : new Map();
   const changed = diff === undefined ? null : changedFiles(root, diff || 'HEAD');
   let files = collectFiles(root, { include, exclude, respectGitignore, maxBytes, maxFiles });
   if (changed) {
@@ -414,8 +453,8 @@ export function buildContext(root, options = {}) {
   for (const item of items) item.taskScore = taskRelevance(item, terms);
 
   items.sort((a, b) => {
-    const sa = scoreFile(a.rel, a.depth, focus, changed) + a.taskScore;
-    const sb = scoreFile(b.rel, b.depth, focus, changed) + b.taskScore;
+    const sa = scoreFile(a.rel, a.depth, focus, changed, historyScores) + a.taskScore;
+    const sb = scoreFile(b.rel, b.depth, focus, changed, historyScores) + b.taskScore;
     return sb - sa || a.tokens - b.tokens || a.rel.localeCompare(b.rel, 'en');
   });
 

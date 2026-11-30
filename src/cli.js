@@ -3,7 +3,7 @@ import path from 'node:path';
 import { buildContext, DEFAULT_BUDGET, DEFAULT_MAX_LINES } from './pack.js';
 import { languageOf } from './pack.js';
 
-const VERSION = '0.2.1';
+const VERSION = '0.3.0';
 
 const PROFILES = { '8k': 8000, '32k': 32000, '128k': 128000, '200k': 200000 };
 
@@ -30,6 +30,7 @@ Options:
       --list             List candidate files with token costs instead of packing
       --max-lines <n>    Truncate files above n lines (default: ${DEFAULT_MAX_LINES})
       --no-gitignore     Do not apply .gitignore rules
+      --no-history       Do not boost files with recent Git activity
       --no-redact        Do not redact secrets
       --no-date          Omit the timestamp for reproducible output
   -v, --version          Print version
@@ -63,6 +64,7 @@ export function parseArgs(argv) {
     list: false,
     maxLines: DEFAULT_MAX_LINES,
     respectGitignore: true,
+    history: true,
     redact: true,
     date: true,
     profile: null,
@@ -176,6 +178,9 @@ export function parseArgs(argv) {
         break;
       case '--no-gitignore':
         options.respectGitignore = false;
+        break;
+      case '--no-history':
+        options.history = false;
         break;
       case '--no-redact':
         options.redact = false;
@@ -309,6 +314,7 @@ export function main(argv) {
       diff: options.diff,
       maxLines: options.maxLines,
       respectGitignore: options.respectGitignore,
+      useHistory: options.history,
       redact: options.redact,
       date: options.date,
       task: options.task,

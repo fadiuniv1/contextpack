@@ -288,6 +288,7 @@ This follows the same idea as aider's repository map: give the model a compact s
 | --list | List candidates with token costs and status instead of packing. |
 | --max-lines N | Truncate files longer than N lines. Default 2000. |
 | --no-gitignore | Ignore .gitignore and .ignore rules. |
+| --no-history | Do not boost files with recent Git activity. |
 | --no-redact | Disable secret redaction. |
 | --no-date | Omit the timestamp for reproducible output. |
 | -v, --version | Print the version. |
@@ -305,6 +306,7 @@ Files are scored, sorted by score and then by size, and processed in that order.
 4. Test, fixture and snapshot files rank slightly lower.
 5. Shallower files rank above deeply nested ones; smaller files win ties.
 6. --task keyword matches add up to 1500 points and influence outline line selection.
+7. Files touched in recent commits get a smaller bonus, capped at 1200 points. Use --no-history to turn this off.
 
 Each file then follows this path:
 
@@ -395,7 +397,7 @@ gitingest and code2prompt are also good options if you prefer their ecosystems o
 - [x] .ignore file support
 - [x] Task-aware ranking and outlines
 - [ ] Exact local tokenizer adapters
-- [ ] Git-aware relevance scoring from commit history
+- [x] Git-aware relevance scoring from commit history
 - [ ] Clipboard output
 
 Ideas and pull requests are welcome. Open an issue first for anything large.

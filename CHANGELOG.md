@@ -6,6 +6,13 @@ All notable changes to this project are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
+### Added
+
+- Git history now gives a small ranking bonus to files touched in recent
+  commits, capped at the last 200 commits. Use `--no-history` to opt out.
+
 ## [0.2.1] - 2026-11-30
 
 ### Fixed
