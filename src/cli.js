@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { autoPack } from './auto.js';
 import { copyToClipboard } from './clipboard.js';
 import { buildContext, DEFAULT_BUDGET, DEFAULT_MAX_LINES } from './pack.js';
 import { languageOf } from './pack.js';
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 
 const PROFILES = { '8k': 8000, '32k': 32000, '128k': 128000, '200k': 200000 };
 
@@ -36,6 +37,7 @@ Options:
       --no-redact        Do not redact secrets
       --strict-redact    Fail with exit code 3 if a likely secret is found
       --no-date          Omit the timestamp for reproducible output
+      --auto             Pick the smallest useful pack for --ask/--task (default 4000 tokens)
   -v, --version          Print version
   -h, --help             Show this help
 
@@ -79,11 +81,14 @@ export function parseArgs(argv) {
     noOutline: false,
     ask: '',
     budgetExplicit: false,
+    auto: false,
+    explicit: new Set(),
     help: false,
     version: false,
   };
 
   const positional = [];
+  const mark = (name) => options.explicit.add(name);
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -119,21 +124,27 @@ export function parseArgs(argv) {
       case '--budget':
         options.budget = number(take(), 'budget');
         options.budgetExplicit = true;
+        mark('budget');
         break;
       case '--reserve':
         options.reserve = number(take(), 'reserve');
+        mark('reserve');
         break;
       case '--no-reserve':
         options.reserve = 0;
+        mark('reserve');
         break;
       case '--max-file-tokens':
         options.maxFileTokens = number(take(), 'max-file-tokens');
+        mark('maxFileTokens');
         break;
       case '--no-outline':
         options.noOutline = true;
+        mark('noOutline');
         break;
       case '--ask':
         options.ask = take();
+        mark('ask');
         break;
       case '--profile': {
         const name = take().toLowerCase();
@@ -143,21 +154,26 @@ export function parseArgs(argv) {
       }
       case '--task':
         options.task = take();
+        mark('task');
         break;
       case '--no-date':
         options.date = false;
+        mark('date');
         break;
       case '-f':
       case '--focus':
         options.focus.push(take());
+        mark('focus');
         break;
       case '-i':
       case '--include':
         options.include.push(take());
+        mark('include');
         break;
       case '-e':
       case '--exclude':
         options.exclude.push(take());
+        mark('exclude');
         break;
       case '--diff': {
         if (inline !== undefined && inline !== '') {
@@ -171,6 +187,7 @@ export function parseArgs(argv) {
             options.diff = 'HEAD';
           }
         }
+        mark('diff');
         break;
       }
       case '--format':
@@ -184,18 +201,25 @@ export function parseArgs(argv) {
         break;
       case '--max-lines':
         options.maxLines = number(take(), 'max-lines', { min: 1 });
+        mark('maxLines');
         break;
       case '--no-gitignore':
         options.respectGitignore = false;
+        mark('respectGitignore');
         break;
       case '--no-history':
         options.history = false;
+        mark('useHistory');
         break;
       case '--no-redact':
         options.redact = false;
+        mark('redact');
         break;
       case '--strict-redact':
         options.strictRedact = true;
+        break;
+      case '--auto':
+        options.auto = true;
         break;
       case '--':
         positional.push(...argv.slice(i + 1));
@@ -306,6 +330,50 @@ export function formatList(ctx) {
   return `${lines.join('\n')}\n`;
 }
 
+function buildFromOptions(options) {
+  if (!options.auto) {
+    return buildContext(options.path, {
+      budget: options.budget,
+      focus: options.focus,
+      include: options.include,
+      exclude: options.exclude,
+      diff: options.diff,
+      maxLines: options.maxLines,
+      respectGitignore: options.respectGitignore,
+      useHistory: options.history,
+      redact: options.redact,
+      date: options.date,
+      task: options.task,
+      reserve: options.reserve,
+      maxFileTokens: options.maxFileTokens,
+      noOutline: options.noOutline,
+      ask: options.ask,
+    });
+  }
+
+  const explicit = options.explicit || new Set();
+  const autoOptions = { question: options.ask || options.task };
+  if (explicit.has('budget')) {
+    autoOptions.budget = options.budget;
+    autoOptions.maxTokens = options.budget;
+  }
+  if (explicit.has('reserve')) autoOptions.reserve = options.reserve;
+  if (explicit.has('maxFileTokens')) autoOptions.maxFileTokens = options.maxFileTokens;
+  if (explicit.has('maxLines')) autoOptions.maxLines = options.maxLines;
+  if (explicit.has('noOutline')) autoOptions.noOutline = options.noOutline;
+  if (explicit.has('redact')) autoOptions.redact = options.redact;
+  if (explicit.has('useHistory')) autoOptions.useHistory = options.history;
+  if (explicit.has('date')) autoOptions.date = options.date;
+  if (explicit.has('respectGitignore')) autoOptions.respectGitignore = options.respectGitignore;
+  if (explicit.has('focus')) autoOptions.focus = options.focus;
+  if (explicit.has('include')) autoOptions.include = options.include;
+  if (explicit.has('exclude')) autoOptions.exclude = options.exclude;
+  if (explicit.has('diff')) autoOptions.diff = options.diff;
+  if (explicit.has('ask')) autoOptions.ask = options.ask;
+  if (explicit.has('task')) autoOptions.task = options.task;
+  return autoPack(options.path, autoOptions).ctx;
+}
+
 export function main(argv) {
   let options;
   try {
@@ -325,23 +393,7 @@ export function main(argv) {
   }
 
   try {
-    const ctx = buildContext(options.path, {
-      budget: options.budget,
-      focus: options.focus,
-      include: options.include,
-      exclude: options.exclude,
-      diff: options.diff,
-      maxLines: options.maxLines,
-      respectGitignore: options.respectGitignore,
-      useHistory: options.history,
-      redact: options.redact,
-      date: options.date,
-      task: options.task,
-      reserve: options.reserve,
-      maxFileTokens: options.maxFileTokens,
-      noOutline: options.noOutline,
-      ask: options.ask,
-    });
+    const ctx = buildFromOptions(options);
 
     if (options.strictRedact && ctx.secrets.length > 0) {
       const lines = ctx.secrets.slice(0, 20).map((item) => `  ${item.path}:${item.line} (${item.rule})`);

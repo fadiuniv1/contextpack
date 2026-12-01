@@ -40,3 +40,11 @@ test('clipboard cannot be combined with out', () => {
 test('strict redaction cannot be combined with no-redact', () => {
   assert.throws(() => parseArgs(['--strict-redact', '--no-redact']), /cannot be combined/);
 });
+
+test('auto mode parses and records which options were explicit', () => {
+  const options = parseArgs(['--auto', '--ask', 'fix the auth bug']);
+  assert.equal(options.auto, true);
+  assert.equal(options.ask, 'fix the auth bug');
+  assert.equal(options.explicit.has('ask'), true);
+  assert.equal(options.explicit.has('budget'), false);
+});

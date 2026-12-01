@@ -6,6 +6,18 @@ All notable changes to this project are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+### Added
+
+- `--auto` picks the smallest useful pack for a question: a free ranking pass,
+  the top four files kept whole, compact outlines for the next files and a
+  4000-token ceiling by default. Explicit flags override every auto choice.
+- `autoPack()` and `planAuto()` exported as `contextpack/auto`.
+- A dependency-free MCP server (`contextpack-mcp`) exposing `pack_context` and
+  `pack_overview`, exported as `contextpack/mcp`.
+- A ready-to-use agent skill at `skills/contextpack/SKILL.md`.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added

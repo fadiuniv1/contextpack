@@ -1,0 +1,193 @@
+import { autoPack } from './auto.js';
+import { formatJson, formatMarkdown, formatPlain } from './cli.js';
+import { buildContext } from './pack.js';
+
+const PROTOCOL_VERSION = '2025-06-18';
+
+export const SERVER_INFO = { name: 'contextpack', version: '0.5.0' };
+
+const textResult = (text, isError = false) => ({
+  content: [{ type: 'text', text }],
+  ...(isError ? { isError: true } : {}),
+});
+
+const PACK_PROPERTIES = {
+  path: { type: 'string', description: 'Directory to pack. Defaults to the server working directory.' },
+  question: { type: 'string', description: 'What the model wants to know or do. Drives file ranking and outline lines.' },
+  maxTokens: { type: 'number', description: 'Token ceiling for the returned pack. Default 4000.' },
+  targetFiles: { type: 'number', description: 'Number of top files to keep whole. Default 4.' },
+  format: { type: 'string', enum: ['markdown', 'plain', 'json'], description: 'Output format. Default markdown.' },
+  changedOnly: { type: 'boolean', description: 'Only pack files changed versus HEAD.' },
+  noHistory: { type: 'boolean', description: 'Disable the recent-commit ranking bonus.' },
+  noRedact: { type: 'boolean', description: 'Disable secret redaction. Off by default for safety.' },
+  budget: { type: 'number', description: 'Override the auto-chosen token budget.' },
+  reserve: { type: 'number', description: 'Override tokens reserved for the answer.' },
+  maxFileTokens: { type: 'number', description: 'Override the per-file cap.' },
+  maxLines: { type: 'number', description: 'Override the line limit per file.' },
+  focus: { type: 'array', items: { type: 'string' }, description: 'Globs that get top priority.' },
+  include: { type: 'array', items: { type: 'string' }, description: 'Only consider matching files.' },
+  exclude: { type: 'array', items: { type: 'string' }, description: 'Skip matching files.' },
+};
+
+export const TOOLS = [
+  {
+    name: 'pack_context',
+    description:
+      'Pack a repository into the smallest useful context for a question. Ranks files by relevance, ' +
+      'outlines oversized files and redacts secrets by default. Use this instead of reading many files.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...PACK_PROPERTIES,
+        noOutline: { type: 'boolean', description: 'Skip oversized files instead of outlining them.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'pack_overview',
+    description:
+      'List candidate files and estimated token costs without packing their contents. ' +
+      'Use this first when you need to decide which paths to include or exclude.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: PACK_PROPERTIES.path,
+        question: PACK_PROPERTIES.question,
+        include: PACK_PROPERTIES.include,
+        exclude: PACK_PROPERTIES.exclude,
+      },
+      additionalProperties: false,
+    },
+  },
+];
+
+function error(id, code, message) {
+  return { jsonrpc: '2.0', id: id ?? null, error: { code, message } };
+}
+
+function formatFor(ctx, format = 'markdown') {
+  if (format === 'json') return formatJson(ctx);
+  if (format === 'plain') return formatPlain(ctx);
+  return formatMarkdown(ctx);
+}
+
+function autoOptions(args) {
+  const options = {
+    question: args.question || '',
+    maxTokens: args.maxTokens,
+    targetFiles: args.targetFiles,
+  };
+  for (const key of [
+    'budget', 'reserve', 'maxFileTokens', 'maxLines', 'noOutline', 'focus',
+    'include', 'exclude',
+  ]) {
+    if (args[key] !== undefined) options[key] = args[key];
+  }
+  if (args.changedOnly) options.diff = 'HEAD';
+  if (args.noHistory) options.useHistory = false;
+  if (args.noRedact) options.redact = false;
+  return options;
+}
+
+function callTool(params, { root }) {
+  const args = params.arguments || {};
+  const target = args.path || root;
+
+  if (params.name === 'pack_context') {
+    const { ctx } = autoPack(target, autoOptions(args));
+    return textResult(formatFor(ctx, args.format));
+  }
+
+  if (params.name === 'pack_overview') {
+    const ctx = buildContext(target, {
+      budget: 0,
+      task: args.question || '',
+      include: args.include || [],
+      exclude: args.exclude || [],
+      date: false,
+    });
+    const lines = [
+      `Root: ${ctx.meta.root}`,
+      `Candidates: ${ctx.meta.candidates}`,
+      `Estimated tokens if all files are included: ${ctx.meta.totalTokens}`,
+      '',
+      ...ctx.files.map((file) => `- ${file.rel} — ~${file.tokens} tokens`),
+    ];
+    return textResult(`${lines.join('\n')}\n`);
+  }
+
+  return textResult(`Unknown tool: ${params.name}`, true);
+}
+
+/** Handle one parsed JSON-RPC message. Notifications return null. */
+export function handleMessage(message, context = {}) {
+  if (!message || message.jsonrpc !== '2.0' || typeof message.method !== 'string') {
+    return error(message?.id, -32600, 'Invalid Request');
+  }
+
+  const { id, method } = message;
+  const params = message.params || {};
+  if (id === undefined) return null;
+
+  try {
+    let result;
+    switch (method) {
+      case 'initialize':
+        result = {
+          protocolVersion: params.protocolVersion || PROTOCOL_VERSION,
+          capabilities: { tools: {} },
+          serverInfo: SERVER_INFO,
+          instructions:
+            'Use pack_context with a question before reading many files in a repository. ' +
+            'It returns the smallest useful context and keeps relevant code. ' +
+            'Use pack_overview first when you do not know which paths matter.',
+        };
+        break;
+      case 'ping':
+        result = {};
+        break;
+      case 'tools/list':
+        result = { tools: TOOLS };
+        break;
+      case 'tools/call':
+        result = callTool(params, context);
+        break;
+      default:
+        return error(id, -32601, `Method not found: ${method}`);
+    }
+    return { jsonrpc: '2.0', id, result };
+  } catch (cause) {
+    return error(id, -32603, cause?.message || 'Internal error');
+  }
+}
+
+/** Run the stdio server. Messages are newline-delimited JSON-RPC 2.0. */
+export function runMcpServer({ input = process.stdin, output = process.stdout, root = process.cwd() } = {}) {
+  let buffer = '';
+
+  const write = (value) => output.write(`${JSON.stringify(value)}\n`);
+
+  const handleLine = (line) => {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      write(error(null, -32700, 'Parse error'));
+      return;
+    }
+    const response = handleMessage(message, { root });
+    if (response) write(response);
+  };
+
+  input.setEncoding('utf8');
+  input.on('data', (chunk) => {
+    buffer += chunk;
+    let newline;
+    while ((newline = buffer.indexOf('\n')) !== -1) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (line) handleLine(line);
+    }
+  });
+}

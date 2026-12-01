@@ -22,6 +22,7 @@ Filling a context window to the last token produces a prompt the model cannot an
 - [Quick start](#quick-start)
 - [Tutorial: from zero to a ready-to-paste context file](#tutorial-from-zero-to-a-ready-to-paste-context-file)
 - [Headroom, file caps and outlines](#headroom-file-caps-and-outlines)
+- [Automatic mode, skill and MCP](#automatic-mode-skill-and-mcp)
 - [Command reference](#command-reference)
 - [How files are selected](#how-files-are-selected)
 - [Recipes](#recipes)
@@ -271,6 +272,56 @@ This follows the same idea as aider's repository map: give the model a compact s
 
 ---
 
+## Automatic mode, skill and MCP
+
+`--auto` picks the smallest useful pack for a question. It ranks candidates with
+a free unlimited-budget pass, keeps the top four files whole, outlines the next
+most relevant ones and caps the result at 4000 tokens by default. The question
+becomes both the ranking task and a ready-to-paste Question section.
+
+~~~bash
+npx contextpack-cli . --auto --ask "Why does the auth refresh fail?" -o context.md
+
+# Review only what changed, still auto-sized
+npx contextpack-cli . --auto --diff main --ask "Review these changes" -o context.md
+
+# Need more detail? Raise the ceiling or override any auto choice
+npx contextpack-cli . --auto --ask "..." --budget 8000 -o context.md
+npx contextpack-cli . --auto --ask "..." --max-file-tokens 0 -o context.md
+~~~
+
+Explicit flags always win over the auto choices. As a library:
+
+~~~js
+import { autoPack } from 'contextpack/auto';
+const { ctx, plan } = autoPack('.', { question: 'Why does refresh fail?' });
+console.log(plan.budget, ctx.meta.usedTokens);
+~~~
+
+### Skill
+
+A ready-made skill is shipped at `skills/contextpack/SKILL.md`. Install it by
+copying that directory into `.opencode/skills/` (project) or
+`~/.config/opencode/skills/` (global). It tells an agent to call contextpack
+before reading many files and shows which mode to use for each situation.
+
+### MCP server
+
+`contextpack-mcp` exposes `pack_context` and `pack_overview` over stdio. It has
+no runtime dependencies and runs locally. Add it to OpenCode with:
+
+~~~bash
+opencode mcp add contextpack --global -- npx -y -p contextpack-cli@latest contextpack-mcp
+opencode mcp list
+~~~
+
+`pack_overview` lists candidate paths and token costs without file contents, so
+an agent can choose an `include` or `exclude` pattern before packing.
+`pack_context` returns the compact pack for a question. Both redact secrets by
+default and accept the same tuning options as `--auto`.
+
+---
+
 ## Command reference
 
 | Option | Meaning |
@@ -296,6 +347,7 @@ This follows the same idea as aider's repository map: give the model a compact s
 | --no-history | Do not boost files with recent Git activity. |
 | --no-redact | Disable secret redaction. |
 | --no-date | Omit the timestamp for reproducible output. |
+| --auto | Choose the smallest useful pack for --ask/--task (default ceiling 4000 tokens). |
 | -v, --version | Print the version. |
 | -h, --help | Print help. |
 
@@ -352,6 +404,9 @@ npx contextpack-cli . --no-date -o context.md
 
 # Copy straight to the clipboard instead of a file
 npx contextpack-cli . -c
+
+# Smallest useful context for a question
+npx contextpack-cli . --auto --ask "Where is the bug?" -o context.md
 ~~~
 
 ---
@@ -411,6 +466,7 @@ gitingest and code2prompt are also good options if you prefer their ecosystems o
 - [ ] Exact local tokenizer adapters
 - [x] Git-aware relevance scoring from commit history
 - [x] Clipboard output
+- [x] `--auto` compact packs, an agent skill and an MCP server
 
 Ideas and pull requests are welcome. Open an issue first for anything large.
 
