@@ -1,6 +1,6 @@
 {
   "name": "contextpack-cli",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Pack a repository into a token-budgeted Markdown file for LLMs and coding agents. Zero dependencies.",
   "type": "module",
   "bin": {
@@ -47,7 +47,15 @@
     "mcp",
     "agents",
     "rag",
-    "markdown"
+    "markdown",
+    "claude",
+    "cursor",
+    "copilot",
+    "gpt",
+    "context-window",
+    "token-saving",
+    "llmops",
+    "ai-codebase"
   ],
   "license": "MIT",
   "repository": {

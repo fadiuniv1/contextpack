@@ -6,9 +6,9 @@ import {
   formatCount, formatJson, formatList, formatMarkdown, formatPlain,
 } from './format.js';
 import { renderWithMetrics } from './metrics.js';
-import { buildContext, DEFAULT_BUDGET, DEFAULT_MAX_LINES } from './pack.js';
+import { buildContext, DEFAULT_BUDGET, DEFAULT_MAX_FILES, DEFAULT_MAX_LINES } from './pack.js';
 
-const VERSION = '0.7.1';
+const VERSION = '0.7.2';
 
 const PROFILES = { '8k': 8000, '32k': 32000, '128k': 128000, '200k': 200000 };
 
@@ -36,6 +36,7 @@ Options:
       --format <fmt>     markdown | plain | json (default: markdown)
       --list             List candidate files with token costs instead of packing
       --max-lines <n>    Truncate files above n lines (default: ${DEFAULT_MAX_LINES})
+      --max-files <n>    Cap how many candidate files are packed (default: ${DEFAULT_MAX_FILES})
       --no-gitignore     Do not apply .gitignore rules
       --no-history       Do not boost files with recent Git activity
       --no-redact        Do not redact secrets
@@ -72,6 +73,7 @@ export function parseArgs(argv) {
     format: 'markdown',
     list: false,
     maxLines: DEFAULT_MAX_LINES,
+    maxFiles: DEFAULT_MAX_FILES,
     respectGitignore: true,
     history: true,
     redact: true,
@@ -214,6 +216,10 @@ export function parseArgs(argv) {
         options.maxLines = number(take(), 'max-lines', { min: 1 });
         mark('maxLines');
         break;
+      case '--max-files':
+        options.maxFiles = number(take(), 'max-files', { min: 1 });
+        mark('maxFiles');
+        break;
       case '--no-gitignore':
         options.respectGitignore = false;
         mark('respectGitignore');
@@ -275,6 +281,7 @@ function packFromOptions(options) {
       exclude: options.exclude,
       diff: options.diff,
       maxLines: options.maxLines,
+      maxFiles: options.maxFiles,
       respectGitignore: options.respectGitignore,
       useHistory: options.history,
       redact: options.redact,

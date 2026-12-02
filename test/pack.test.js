@@ -86,6 +86,23 @@ test('maxLines truncates long files', (t) => {
   assert.equal(ctx.files[0].lines, 5);
 });
 
+test('maxFiles caps the number of candidate files', (t) => {
+  const tmp = tempDir();
+  t.after(tmp.cleanup);
+  tmp.write('a.js', 'a');
+  tmp.write('b.js', 'b');
+  tmp.write('c.js', 'c');
+
+  const full = buildContext(tmp.dir, { budget: 0 });
+  assert.equal(full.files.length, 3);
+
+  const capped = buildContext(tmp.dir, { budget: 0, maxFiles: 2 });
+  assert.equal(capped.files.length, 2);
+  assert.deepEqual(capped.files.map((file) => file.rel).sort(), ['a.js', 'b.js']);
+
+  assert.throws(() => buildContext(tmp.dir, { maxFiles: 0 }), /maxFiles must be a positive integer/);
+});
+
 test('formatters produce usable output', (t) => {
   const tmp = tempDir();
   t.after(tmp.cleanup);

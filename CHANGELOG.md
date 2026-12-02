@@ -6,6 +6,18 @@ All notable changes to this project are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-03
+
+### Added
+
+- `--max-files <n>` caps the number of candidate files considered when packing,
+  so large repositories can rank candidates down instead of silently stopping at
+  the built-in candidate limit. The default stays at 3000 files.
+
+### Changed
+
+- Version bumped to 0.7.2.
+
 ## [0.7.1] - 2026-12-02
 
 ### Added

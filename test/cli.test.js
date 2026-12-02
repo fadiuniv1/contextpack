@@ -48,3 +48,10 @@ test('auto mode parses and records which options were explicit', () => {
   assert.equal(options.explicit.has('ask'), true);
   assert.equal(options.explicit.has('budget'), false);
 });
+
+test('--max-files parses and validates', () => {
+  assert.equal(parseArgs(['--max-files', '50']).maxFiles, 50);
+  assert.equal(parseArgs(['--max-files=25']).maxFiles, 25);
+  assert.equal(parseArgs([]).maxFiles, 3000);
+  assert.throws(() => parseArgs(['--max-files', '0']), /Invalid max-files/);
+});

@@ -449,6 +449,7 @@ export function buildContext(root, options = {}) {
 
   if (!Number.isFinite(budget) || budget < 0) throw new Error('budget must be a non-negative number');
   if (!Number.isInteger(maxLines) || maxLines < 1) throw new Error('maxLines must be a positive integer');
+  if (maxFiles !== undefined && (!Number.isInteger(maxFiles) || maxFiles < 1)) throw new Error('maxFiles must be a positive integer');
   if (reserve !== undefined && (!Number.isFinite(reserve) || reserve < 0)) throw new Error('reserve must be a non-negative number');
   if (maxFileTokens !== undefined && (!Number.isFinite(maxFileTokens) || maxFileTokens < 0)) {
     throw new Error('maxFileTokens must be a non-negative number');
