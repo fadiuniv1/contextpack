@@ -373,8 +373,9 @@ know one file, read it directly.
 
 ### Real-work check
 
-`npm run realcheck` runs task-shaped checks against the actual `contextpack`
-and `issuegap` repositories in this workspace. For each task it names:
+`npm run realcheck` runs 13 task-shaped checks against the actual `contextpack`,
+`issuegap` and `ToolReplay` repositories in this workspace. For each task it
+names:
 
 - the files a careful agent would open (**oracle**),
 - exact strings that must survive (**facts**),
@@ -387,22 +388,49 @@ dropping the answer.
 
 | Task | Output | Oracle | Saving | Facts | Format |
 | --- | ---: | ---: | ---: | ---: | --- |
-| No-regression guard | 3545 | 5399 | 34% | 6/6 | markdown |
-| Clipboard + strict redaction | 1598 | 3724 | 57% | 4/4 | minimal |
-| Git-history ranking | 3537 | 9544 | 63% | 4/4 | markdown |
-| Known symbol (`autoPack`) | 3629 | 3628 | 0% | 4/4 | bare |
-| Unknown scope | 3762 | 10353 | 64% | 4/4 | markdown |
+| No-regression guard | 3566 | 5585 | 36% | 6/6 | markdown |
+| Clipboard + strict redaction | 1552 | 3724 | 58% | 4/4 | minimal |
+| Git-history ranking | 3483 | 9544 | 64% | 4/4 | markdown |
+| Known symbol (`autoPack`) | 3814 | 3814 | 0% | 4/4 | bare |
+| Unknown scope | 3762 | 10539 | 64% | 4/4 | markdown |
+| Documentation question | 1204 | 7245 | 83% | 3/3 | bare |
+| Redaction internals | 579 | 577 | 0% | 3/3 | bare |
 | issuegap stable IDs + diff | 3341 | 3312 | -1% | 4/4 | minimal |
 | issuegap suppression | 777 | 5211 | 85% | 4/4 | bare |
 | issuegap `--fail-on` | 1573 | 4544 | 65% | 4/4 | bare |
+| issuegap duplicate-dict-key probe | 706 | 705 | 0% | 4/4 | bare |
+| issuegap shell-injection probe | 1458 | 1457 | 0% | 4/4 | bare |
+| ToolReplay SHA-256 chain | 2363 | 2362 | 0% | 4/4 | bare |
 
-The known-symbol case intentionally lands at 0%: returning the full file is
+The known-file cases intentionally land at 0%: returning the full file is
 worth exactly the same as reading it, and the wrapper is dropped. The small
 `-1%` on the issuegap ID case is path-label overhead; every required fact is
 still present. All counts are local estimates, not tokenizer-exact.
 
 `npm run bench` remains a smaller synthetic smoke test. The deterministic
 versions of these real checks also run under `npm test`.
+
+### Real-model check
+
+`npm run realcheck:models` uses the same task corpus but sends both the packed
+document and the direct oracle files to real model APIs, then compares the
+actual input-token usage reported by each API.
+
+Set one of these before running:
+
+~~~bash
+OPENAI_API_KEY=... npm run realcheck:models
+ANTHROPIC_API_KEY=... npm run realcheck:models
+GEMINI_API_KEY=... npm run realcheck:models
+~~~
+
+Optional:
+
+- `OPENAI_MODELS`, `ANTHROPIC_MODELS`, `GEMINI_MODELS` — comma-separated model IDs.
+- `MODEL_CHECK_ANSWER=1` — ask for a short answer and report `answerFacts`.
+
+No key values are logged. With no keys configured, the command prints a clear
+skip message instead of pretending it ran.
 
 ---
 

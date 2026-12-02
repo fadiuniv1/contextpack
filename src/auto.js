@@ -47,7 +47,9 @@ function factsOf(options) {
  */
 function minimalFactPaths(items, facts, symbolHints = []) {
   if (facts.length === 0) return [];
-  const matches = (item, fact) => item.content.toLowerCase().includes(String(fact).toLowerCase());
+  // Facts are exact strings. Case-insensitive matching made `marker` satisfy
+  // `MARKER`, which pulled unrelated base classes into narrow packs.
+  const matches = (item, fact) => item.content.includes(String(fact));
   const definitions = new Map();
   for (const fact of facts) {
     definitions.set(fact, new Set(matchSymbolPaths(items, symbolsFromQuestion(fact))));
@@ -63,11 +65,19 @@ function minimalFactPaths(items, facts, symbolHints = []) {
 
   // A symbol asked for by name should come from the file that defines it, not
   // merely from an importer that mentions it in passing.
-  for (const defined of [...definitions.values(), hintDefinitions]) {
+  for (const [fact, defined] of definitions) {
     for (const rel of defined) {
       const item = items.find((candidate) => candidate.rel === rel);
-      if (item && !chosen.some((picked) => picked.rel === rel)) chosen.push(item);
+      if (!item || !matches(item, fact)) continue;
+      if (!chosen.some((picked) => picked.rel === rel)) chosen.push(item);
     }
+  }
+  // A generic question term can resolve to an unrelated definition file. Only
+  // keep those files when they also carry an exact requested fact.
+  for (const rel of hintDefinitions) {
+    const item = items.find((candidate) => candidate.rel === rel);
+    if (!item || chosen.some((picked) => picked.rel === rel)) continue;
+    if (facts.some((fact) => matches(item, fact))) chosen.push(item);
   }
   for (const fact of remaining) {
     for (const item of chosen) {
@@ -165,10 +175,12 @@ export function planAuto(root, options = {}) {
   const narrowReserve = Math.round(ceiling * NARROW_ANSWER_RESERVE_RATIO);
   const fitsWhole = narrowScope
     && surveyTokens > 0
-    && surveyTokens + askTokens + narrowReserve <= ceiling;
+    && surveyTokens + askTokens <= ceiling;
 
+  // Known files beat answer headroom: shrink the reserve rather than outlining
+  // a file that would otherwise fit the ceiling exactly.
   const reserve = fitsWhole
-    ? narrowReserve
+    ? Math.max(0, Math.min(narrowReserve, ceiling - surveyTokens - askTokens))
     : Math.min(ceiling, Math.round(ceiling * ANSWER_RESERVE_RATIO));
   const usable = Math.max(0, ceiling - reserve - askTokens);
   const fileCap = fitsWhole

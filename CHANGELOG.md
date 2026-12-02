@@ -6,6 +6,25 @@ All notable changes to this project are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-02
+
+### Added
+
+- `npm run realcheck:models` compares packed prompts against direct oracle-file
+  prompts using real model APIs and reports actual input-token usage.
+- Real-work corpus expanded to 13 tasks across contextpack, issuegap and
+  ToolReplay, including documentation questions, redaction and probe-specific
+  tasks.
+
+### Changed
+
+- Fact matching is now case-sensitive, so generic substrings such as `marker`
+  no longer satisfy an exact `MARKER` fact.
+- Narrow-scope answer reserve shrinks so a known file that fits the ceiling is
+  kept whole instead of being outlined.
+- Generic question-term hints are only used when they carry an exact requested
+  fact, avoiding unrelated definition files in narrow packs.
+
 ## [0.7.0] - 2026-12-02
 
 ### Added
