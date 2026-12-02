@@ -70,10 +70,10 @@ contextpack .
 
 ### A verified run
 
-Real terminal output on Windows (Node 18+):
+Example terminal output (Node 18+):
 
 ~~~text
-PS C:\Users\fadiu\OneDrive\Desktop\New folder> npx contextpack-cli . --budget 8000 -o context.md
+$ npx contextpack-cli . --budget 8000 -o context.md
 Wrote context.md — 47 files, ~7,998 tokens
 ~~~
 
