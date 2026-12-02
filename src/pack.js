@@ -435,6 +435,7 @@ export function buildContext(root, options = {}) {
 
   const items = files.map((file) => {
     let content = fs.readFileSync(file.abs, 'utf8');
+    const rawContent = content;
     const originalLines = countLines(content);
     if (maxLines && originalLines > maxLines) {
       const kept = content.split('\n').slice(0, maxLines).join('\n');
@@ -445,6 +446,7 @@ export function buildContext(root, options = {}) {
     return {
       rel: file.rel,
       content,
+      rawContent,
       secretFindings,
       tokens: estimateTokens(content),
       lines: Math.min(originalLines, maxLines || originalLines),
@@ -519,6 +521,8 @@ export function buildContext(root, options = {}) {
       maxFileTokens: fileCap,
       usedTokens: used,
       totalTokens: items.reduce((sum, item) => sum + item.tokens, 0),
+      rawSelectedTokens: selected.reduce((sum, item) => sum + estimateTokens(item.rawContent), 0),
+      rawCandidateTokens: items.reduce((sum, item) => sum + estimateTokens(item.rawContent), 0),
       candidates: items.length,
       included: selected.length,
       outlined,

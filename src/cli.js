@@ -2,10 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { autoPack } from './auto.js';
 import { copyToClipboard } from './clipboard.js';
+import {
+  formatCount, formatJson, formatList, formatMarkdown, formatPlain,
+} from './format.js';
+import { renderWithMetrics } from './metrics.js';
 import { buildContext, DEFAULT_BUDGET, DEFAULT_MAX_LINES } from './pack.js';
-import { languageOf } from './pack.js';
 
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 
 const PROFILES = { '8k': 8000, '32k': 32000, '128k': 128000, '200k': 200000 };
 
@@ -195,6 +198,7 @@ export function parseArgs(argv) {
         if (!['markdown', 'plain', 'json'].includes(options.format)) {
           throw new UsageError(`Unknown format "${options.format}". Use markdown, plain or json.`);
         }
+        mark('format');
         break;
       case '--list':
         options.list = true;
@@ -243,96 +247,21 @@ export function parseArgs(argv) {
   return options;
 }
 
-function fenceFor(content) {
-  const runs = content.match(/`+/g) || [];
-  const longest = runs.reduce((max, run) => Math.max(max, run.length), 0);
-  return '`'.repeat(Math.max(3, longest + 1));
+export { formatJson, formatList, formatMarkdown, formatPlain } from './format.js';
+export { formatCount } from './format.js';
+
+function renderContext(ctx, options) {
+  if (options.list) return formatList(ctx);
+  if (options.format === 'json') return formatJson(ctx);
+  if (options.format === 'plain') return formatPlain(ctx);
+  return formatMarkdown(ctx);
 }
 
-function formatCount(n) {
-  return Number(n).toLocaleString('en-US');
-}
+function packFromOptions(options) {
+  const explicit = options.explicit || new Set();
 
-export function formatMarkdown(ctx) {
-  const { meta, files } = ctx;
-  const lines = [
-    `# Context: ${meta.root}`,
-    '',
-    ...(meta.generated ? [`- Generated: ${meta.generated}`] : []),
-    `- Mode: ${meta.mode}`,
-    `- Estimated tokens: ${formatCount(meta.usedTokens)} / ${meta.budget === 0 ? 'unlimited' : formatCount(meta.budget)}`,
-    ...(meta.reserved
-      ? [`- Reserved: ~${formatCount(meta.reserved)} tokens for your question and the answer${meta.askTokens ? ` (includes ~${formatCount(meta.askTokens)} for your question)` : ''}`]
-      : []),
-    `- Files: ${meta.included} of ${meta.candidates}${meta.outlined ? ` (${meta.outlined} as outlines)` : ''}${meta.omitted ? ` (${meta.omitted} omitted: ${Object.entries(meta.omittedByReason || {}).map(([reason, count]) => `${count} ${reason}`).join(', ')})` : ''}`,
-    '',
-    '> Token counts are local estimates. No code was uploaded. Review the output before sharing it.',
-    '',
-    ...(meta.structure ? ['## Structure', '', '```', meta.structure, '```', ''] : []),
-    '## Contents',
-    '',
-  ];
-
-  for (const file of files) {
-    lines.push(`- \`${file.rel}\` — ~${formatCount(file.tokens)} tokens${file.outlined ? ' (outline)' : ''}`);
-  }
-
-  for (const file of files) {
-    const fence = fenceFor(file.content);
-    const lang = languageOf(file.rel);
-    lines.push('', '---', '', `## \`${file.rel}\``, '');
-    lines.push(`${fence}${lang}`, file.content.replace(/\s+$/, ''), fence);
-  }
-
-  if (meta.ask) {
-    lines.push('', '---', '', '## Question', '', String(meta.ask));
-  }
-
-  return `${lines.join('\n')}\n`;
-}
-
-export function formatPlain(ctx) {
-  const parts = ctx.files.map((file) => `===== ${file.rel} (~${file.tokens} tokens)${file.outlined ? ' [outline]' : ''} =====\n${file.content.replace(/\s+$/, '')}`);
-  if (ctx.meta.ask) parts.push(`===== Question =====\n${ctx.meta.ask}`);
-  return `${parts.join('\n\n')}\n`;
-}
-
-export function formatJson(ctx) {
-  return `${JSON.stringify({
-    meta: ctx.meta,
-    files: ctx.files.map((file) => ({
-      path: file.rel,
-      tokens: file.tokens,
-      lines: file.lines,
-      content: file.content,
-      outlined: Boolean(file.outlined),
-      originalTokens: file.originalTokens ?? file.tokens,
-    })),
-    omitted: ctx.skipped.map((file) => ({ path: file.rel, tokens: file.tokens, reason: file.reason })),
-    secrets: ctx.secrets.map((item) => ({ path: item.path, line: item.line, rule: item.rule })),
-  }, null, 2)}\n`;
-}
-
-export function formatList(ctx) {
-  const all = [...ctx.files, ...ctx.skipped].sort((a, b) => a.rel.localeCompare(b.rel, 'en'));
-  const width = Math.min(60, Math.max(4, ...all.map((file) => file.rel.length)));
-  const lines = [
-    `${'FILE'.padEnd(width)}  ${'TOKENS'.padStart(7)}  ${'LINES'.padStart(6)}  INCLUDED`,
-    '-'.repeat(width + 30),
-  ];
-  for (const file of all) {
-    const included = file.outlined ? 'outline' : ctx.files.includes(file) ? 'yes' : 'no ';
-    lines.push(
-      `${file.rel.padEnd(width)}  ${formatCount(file.tokens).padStart(7)}  ${String(file.lines).padStart(6)}  ${included}`,
-    );
-  }
-  lines.push('', `Total: ${formatCount(ctx.meta.usedTokens)} tokens in ${ctx.meta.included} files`);
-  return `${lines.join('\n')}\n`;
-}
-
-function buildFromOptions(options) {
   if (!options.auto) {
-    return buildContext(options.path, {
+    const ctx = buildContext(options.path, {
       budget: options.budget,
       focus: options.focus,
       include: options.include,
@@ -349,9 +278,10 @@ function buildFromOptions(options) {
       noOutline: options.noOutline,
       ask: options.ask,
     });
+    const text = renderWithMetrics(ctx, () => renderContext(ctx, options));
+    return { ctx, text };
   }
 
-  const explicit = options.explicit || new Set();
   const autoOptions = { question: options.ask || options.task };
   if (explicit.has('budget')) {
     autoOptions.budget = options.budget;
@@ -371,7 +301,13 @@ function buildFromOptions(options) {
   if (explicit.has('diff')) autoOptions.diff = options.diff;
   if (explicit.has('ask')) autoOptions.ask = options.ask;
   if (explicit.has('task')) autoOptions.task = options.task;
-  return autoPack(options.path, autoOptions).ctx;
+  if (explicit.has('format')) autoOptions.format = options.format;
+
+  const packed = autoPack(options.path, autoOptions);
+  return {
+    ctx: packed.ctx,
+    text: options.list ? formatList(packed.ctx) : packed.text,
+  };
 }
 
 export function main(argv) {
@@ -393,7 +329,7 @@ export function main(argv) {
   }
 
   try {
-    const ctx = buildFromOptions(options);
+    const { ctx, text } = packFromOptions(options);
 
     if (options.strictRedact && ctx.secrets.length > 0) {
       const lines = ctx.secrets.slice(0, 20).map((item) => `  ${item.path}:${item.line} (${item.rule})`);
@@ -404,17 +340,14 @@ export function main(argv) {
       return 3;
     }
 
-    const output = options.list
-      ? formatList(ctx)
-      : options.format === 'json'
-        ? formatJson(ctx)
-        : options.format === 'plain'
-          ? formatPlain(ctx)
-          : formatMarkdown(ctx);
+    const output = text;
 
     const reserveNote = ctx.meta.reserved ? `, ${formatCount(ctx.meta.reserved)} reserved` : '';
     const outlineNote = ctx.meta.outlined ? `, ${ctx.meta.outlined} outlines` : '';
-    const summary = `${ctx.meta.included} files, ~${formatCount(ctx.meta.usedTokens)} tokens${reserveNote}${outlineNote}`;
+    const savings = ctx.meta.netLargerThanRaw
+      ? `, +${formatCount(ctx.meta.outputTokens - ctx.meta.rawSelectedTokens)} vs raw`
+      : `, -${formatCount(ctx.meta.rawSelectedTokens - ctx.meta.outputTokens)} vs raw`;
+    const summary = `${ctx.meta.included} files, ~${formatCount(ctx.meta.outputTokens)} tokens${savings}${reserveNote}${outlineNote}`;
 
     if (options.out) {
       fs.writeFileSync(path.resolve(options.out), output, 'utf8');

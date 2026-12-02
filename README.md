@@ -23,6 +23,7 @@ Filling a context window to the last token produces a prompt the model cannot an
 - [Tutorial: from zero to a ready-to-paste context file](#tutorial-from-zero-to-a-ready-to-paste-context-file)
 - [Headroom, file caps and outlines](#headroom-file-caps-and-outlines)
 - [Automatic mode, skill and MCP](#automatic-mode-skill-and-mcp)
+- [Honest token accounting](#honest-token-accounting)
 - [Command reference](#command-reference)
 - [How files are selected](#how-files-are-selected)
 - [Recipes](#recipes)
@@ -319,6 +320,56 @@ opencode mcp list
 an agent can choose an `include` or `exclude` pattern before packing.
 `pack_context` returns the compact pack for a question. Both redact secrets by
 default and accept the same tuning options as `--auto`.
+
+---
+
+## Honest token accounting
+
+A pack is only smaller if the **whole pasted document** is smaller than the
+alternative. Headers, fences, the directory tree and the question all cost
+tokens. A tool that counts only file bodies can claim savings that disappear in
+real use — or turn into an increase.
+
+contextpack reports both numbers every run:
+
+- `outputTokens` — estimate for the formatted document actually produced.
+- `contentTokens` — selected file bodies before formatting.
+- `overheadTokens` — the wrapper cost (`outputTokens - contentTokens`).
+- `rawSelectedTokens` — reading the selected files directly, with no wrapper.
+- `rawCandidateTokens` — reading every candidate file directly.
+- `savedVsRawSelected`, `savedVsCandidates` — savings with a **named baseline**.
+- `netLargerThanRaw` plus a warning when the pack grew.
+
+There is no percentage without a baseline. In JSON output these fields live in
+`meta`; in Markdown the CLI summary prints `+N vs raw` or `-N vs raw`.
+
+### No-regression guard
+
+In `--auto` mode (and in `pack_context`), the formatted document is measured
+before it is returned. If it exceeds the selected files plus the question by
+more than 2%, auto mode drops the markdown chrome and emits a minimal format —
+or, for a single known file, the file body plus question only. Explicitly
+chosen formats are respected; they still get honest numbers and a warning.
+
+The skill and MCP tool description also say when *not* to pack: if you already
+know one file, read it directly.
+
+### Benchmark gate
+
+`npm run bench` prints real scenarios with named baselines. The same scenarios
+run in `npm test` and fail the build if auto mode regresses against the files
+it selected.
+
+| Scenario | Output | Raw selected | All candidates | vs selected | vs repo | Format |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| One known file | 318 | 311 | 311 | -2% | -2% | bare |
+| Two targeted files | 1203 | 1169 | 1169 | -3% | -3% | minimal |
+| Unfamiliar repo | 2025 | 2070 | 12740 | +2% | 84% | minimal |
+
+The small positive or negative numbers against "raw selected" are question and
+path-label tokens — unavoidable when the answer must identify files. The large
+saving against "repo" is the useful one for unknown scope. All counts are local
+estimates, not tokenizer-exact.
 
 ---
 

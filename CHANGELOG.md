@@ -6,6 +6,22 @@ All notable changes to this project are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-02
+
+### Added
+
+- Honest token accounting: `outputTokens`, `contentTokens`, `overheadTokens`,
+  `rawSelectedTokens`, `rawCandidateTokens` and savings with named baselines.
+- `npm run bench` prints real scenarios; the same scenarios are a test gate.
+
+### Changed
+
+- `--auto` and `pack_context` now measure the formatted document and fall back
+  to a minimal (or bare, for one file) format when the wrapper would make the
+  pack larger than reading the selected files directly.
+- CLI summary and JSON warnings now report growth or savings versus raw files.
+- Skill and MCP guidance says not to pack when a single file is already known.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added

@@ -1,10 +1,9 @@
 import { autoPack } from './auto.js';
-import { formatJson, formatMarkdown, formatPlain } from './cli.js';
 import { buildContext } from './pack.js';
 
 const PROTOCOL_VERSION = '2025-06-18';
 
-export const SERVER_INFO = { name: 'contextpack', version: '0.5.0' };
+export const SERVER_INFO = { name: 'contextpack', version: '0.6.0' };
 
 const textResult = (text, isError = false) => ({
   content: [{ type: 'text', text }],
@@ -34,7 +33,8 @@ export const TOOLS = [
     name: 'pack_context',
     description:
       'Pack a repository into the smallest useful context for a question. Ranks files by relevance, ' +
-      'outlines oversized files and redacts secrets by default. Use this instead of reading many files.',
+      'outlines oversized files and redacts secrets by default. Use for multiple or unknown files; ' +
+      'if you already know one file, read it directly instead.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -66,18 +66,13 @@ function error(id, code, message) {
   return { jsonrpc: '2.0', id: id ?? null, error: { code, message } };
 }
 
-function formatFor(ctx, format = 'markdown') {
-  if (format === 'json') return formatJson(ctx);
-  if (format === 'plain') return formatPlain(ctx);
-  return formatMarkdown(ctx);
-}
-
 function autoOptions(args) {
   const options = {
     question: args.question || '',
     maxTokens: args.maxTokens,
     targetFiles: args.targetFiles,
   };
+  if (args.format) options.format = args.format;
   for (const key of [
     'budget', 'reserve', 'maxFileTokens', 'maxLines', 'noOutline', 'focus',
     'include', 'exclude',
@@ -95,8 +90,8 @@ function callTool(params, { root }) {
   const target = args.path || root;
 
   if (params.name === 'pack_context') {
-    const { ctx } = autoPack(target, autoOptions(args));
-    return textResult(formatFor(ctx, args.format));
+    const { text } = autoPack(target, autoOptions(args));
+    return textResult(text);
   }
 
   if (params.name === 'pack_overview') {
@@ -110,7 +105,7 @@ function callTool(params, { root }) {
     const lines = [
       `Root: ${ctx.meta.root}`,
       `Candidates: ${ctx.meta.candidates}`,
-      `Estimated tokens if all files are included: ${ctx.meta.totalTokens}`,
+      `Estimated raw tokens if all candidate files are read directly: ${ctx.meta.rawCandidateTokens}`,
       '',
       ...ctx.files.map((file) => `- ${file.rel} — ~${file.tokens} tokens`),
     ];
@@ -139,8 +134,8 @@ export function handleMessage(message, context = {}) {
           capabilities: { tools: {} },
           serverInfo: SERVER_INFO,
           instructions:
-            'Use pack_context with a question before reading many files in a repository. ' +
-            'It returns the smallest useful context and keeps relevant code. ' +
+            'Use pack_context with a question when several files are relevant or the scope is unknown. ' +
+            'If you already know a single file, read it directly instead of packing. ' +
             'Use pack_overview first when you do not know which paths matter.',
         };
         break;

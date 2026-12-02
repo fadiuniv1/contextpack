@@ -1,3 +1,7 @@
+import {
+  formatBare, formatJson, formatMarkdown, formatMinimal, formatPlain,
+} from './format.js';
+import { addOutputMetrics, renderWithMetrics } from './metrics.js';
 import { buildContext } from './pack.js';
 import { estimateTokens } from './tokens.js';
 
@@ -96,9 +100,60 @@ export function planAuto(root, options = {}) {
   return plan;
 }
 
-/** Build a compact, question-aware context. Returns { ctx, plan }. */
+const FORMATTERS = {
+  markdown: formatMarkdown,
+  plain: formatPlain,
+  json: formatJson,
+};
+
+// Auto mode must not cost more than reading the files it selected. A tiny
+// allowance covers rounding; anything above it drops the markdown chrome.
+const OVERHEAD_TOLERANCE = 1.02;
+const OUTPUT_CEILING_TOLERANCE = 1.1;
+
+function render(ctx, format) {
+  return renderWithMetrics(ctx, FORMATTERS[format] || formatMarkdown);
+}
+
+/**
+ * Build a compact, question-aware context.
+ * Returns { ctx, plan, text } where text is the measured, guarded output.
+ */
 export function autoPack(root, options = {}) {
   const plan = planAuto(root, options);
-  const ctx = buildContext(root, plan);
-  return { ctx, plan };
+  const format = FORMATTERS[options.format] ? options.format : 'markdown';
+  let ctx = buildContext(root, plan);
+  let text = render(ctx, format);
+
+  // The plan budgets file bodies, but the final document also pays for the
+  // wrapper. If that pushes us past the ceiling, tighten once and rebuild.
+  const ceiling = Number(options.maxTokens) || DEFAULT_AUTO_MAX_TOKENS;
+  if (!options.budget && ctx.meta.outputTokens > ceiling * OUTPUT_CEILING_TOLERANCE) {
+    const scaled = Math.max(1, Math.floor(plan.budget * ceiling / ctx.meta.outputTokens * 0.9));
+    ctx = buildContext(root, { ...plan, budget: scaled });
+    text = render(ctx, format);
+  }
+
+  // No-regression guard. Only applies when the caller has not chosen a format.
+  if (!options.format && options.guard !== false) {
+    const baseline = ctx.meta.rawSelectedTokens + (ctx.meta.askTokens || 0);
+    if (ctx.meta.outputTokens > baseline * OVERHEAD_TOLERANCE) {
+      if (ctx.files.length === 1) {
+        text = formatBare(ctx);
+        ctx.meta.outputFormat = 'bare';
+      } else {
+        text = formatMinimal(ctx);
+        ctx.meta.outputFormat = 'minimal';
+      }
+      addOutputMetrics(ctx, text);
+      const note = 'Used a minimal output format to avoid token overhead.';
+      ctx.meta.warning = ctx.meta.warning ? `${ctx.meta.warning} ${note}` : note;
+    } else {
+      ctx.meta.outputFormat = 'markdown';
+    }
+  } else {
+    ctx.meta.outputFormat = format;
+  }
+
+  return { ctx, plan, text };
 }

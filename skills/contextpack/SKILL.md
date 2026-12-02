@@ -7,7 +7,12 @@ description: Use before reading many files in a repo to get the smallest correct
 
 Use contextpack instead of opening many files one by one. It ranks files for the
 question, outlines oversized files, reserves answer headroom and redacts secrets.
-Output is local; no code is uploaded.
+Output is local; no code is uploaded. It also measures the *formatted* output and
+switches to a minimal format if the wrapper would make it bigger than reading
+the selected files directly. Savings always name their baseline.
+
+**Do not pack when you already know the single file to read.** Auto mode returns
+that file's body plus your question; opening the file is just as cheap.
 
 ## Default move
 
@@ -70,7 +75,9 @@ on the `contextpack` entry in `~/.config/opencode/opencode.json`.
 
 ## Rules
 
-1. Prefer `--auto` with `--ask` for ordinary questions.
-2. Use `--list` or `pack_overview` before guessing include/exclude patterns.
-3. Never dump a whole repo into context when a scoped or diff pack answers it.
-4. If output is truncated or a file is outlined, say so and fetch that file specifically.
+1. Use `--auto` with `--ask` only when several files are relevant or scope is unknown.
+2. Read a known single file directly; do not pack it.
+3. Use `--list` or `pack_overview` before guessing include/exclude patterns.
+4. Never dump a whole repo into context when a scoped or diff pack answers it.
+5. If output is truncated or a file is outlined, say so and fetch that file specifically.
+6. If a pack says `+N vs raw`, narrow the pack or use a minimal format instead of claiming savings.

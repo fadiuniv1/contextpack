@@ -53,10 +53,10 @@ test('pack_context returns compact context for a question', (t) => {
     arguments: { path: root, question: 'refresh token', maxTokens: 2000 },
   }));
   const text = response.result.content[0].text;
-  assert.match(text, /# Context:/);
   assert.match(text, /auth\.js/);
-  assert.match(text, /## Question\n\nrefresh token/);
+  assert.match(text, /refresh token/);
   assert.doesNotMatch(text, /Generated:/);
+  assert.doesNotMatch(text, /Estimated tokens/);
 });
 
 test('pack_overview reports candidates without file contents', (t) => {
