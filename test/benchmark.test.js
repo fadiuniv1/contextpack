@@ -72,7 +72,7 @@ test('benchmark: unfamiliar repo saves against reading every file', (t) => {
     repo.write(`src/module${i}.js`, body(`feature${i}`, 60));
   }
 
-  const { ctx, text } = autoPack(repo.dir, { question: 'feature7', maxTokens: 3000 });
+  const { ctx, text } = autoPack(repo.dir, { question: 'which module implements a feature', maxTokens: 3000 });
   assert.ok(ctx.meta.rawCandidateTokens > 5000);
   assert.ok(ctx.meta.outputTokens < ctx.meta.rawCandidateTokens * 0.6);
   assert.equal(ctx.meta.outputTokens, estimateTokens(text));

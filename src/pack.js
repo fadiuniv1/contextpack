@@ -3,6 +3,10 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { matchesAny, toPosix } from './glob.js';
 import { isIgnored, parseIgnoreFile } from './gitignore.js';
+import { factTerms, questionTerms } from './coverage.js';
+import {
+  classifyFile, isDocQuestion, matchKnownPaths, pathsFromQuestion,
+} from './scope.js';
 import { countLines, estimateTokens } from './tokens.js';
 import { findHighConfidenceSecrets, redactSecrets } from './redact.js';
 
@@ -287,44 +291,66 @@ export function fileTree(paths) {
   return lines.join('\n');
 }
 
-function scoreFile(rel, depth, focus, changed, history) {
+function scoreFile(rel, depth, focus, changed, history, context = {}) {
   let score = 0;
   if (changed && changed.has(rel)) score += 20000;
+  if (context.knownPaths && context.knownPaths.has(rel)) score += 14000;
   if (matchesAny(rel, focus)) score += 10000;
-  if (history) score += history.get(rel) || 0;
 
-  const ext = path.extname(rel).toLowerCase();
-  if (CODE_EXT.has(ext)) score += 100;
-  else if (DOC_EXT.has(ext)) score += 70;
-  else if (CONFIG_EXT.has(ext)) score += 60;
+  // Code questions should be answered from code. A README that happens to
+  // mention every keyword must not outrank the files that implement it.
+  const kind = classifyFile(rel);
+  const docsWanted = Boolean(context.docsWanted);
+  if (kind === 'source') score += docsWanted ? 60 : 200;
+  else if (kind === 'docs') score += docsWanted ? 180 : -160;
+  else if (kind === 'test') score += docsWanted ? -20 : -160;
+  else if (kind === 'config') score += 60;
   else score += 10;
 
+  const factCount = context.factScores ? (context.factScores.get(rel) || 0) : 0;
+  if (factCount > 0) {
+    const boost = kind === 'source' || docsWanted ? 16000 : kind === 'docs' ? 500 : 8000;
+    score += boost + factCount * 300;
+  } else if (context.hasFacts) {
+    score -= 500;
+  }
+
+  // History is a recency nudge, not a replacement for file relevance. Without
+  // a cap, frequently edited docs win code questions every time.
+  if (history) {
+    const recent = history.get(rel) || 0;
+    if (docsWanted) score += Math.min(recent, 800);
+    else if (kind === 'source') score += Math.min(recent, 400);
+    else if (!context.hasSource) score += recent;
+    else score += Math.min(recent, 80);
+  }
+
+  const ext = path.extname(rel).toLowerCase();
+  if (CODE_EXT.has(ext) || (docsWanted && DOC_EXT.has(ext))) score += 20;
+
   const base = path.basename(rel).toLowerCase();
-  if (SPECIAL_NAMES.has(base)) score += 120;
-  if (/(^|[-_.])(test|spec|fixture|snapshot)([-_.]|$)/.test(base)) score -= 40;
+  if (SPECIAL_NAMES.has(base)) {
+    score += kind === 'docs' && !docsWanted ? -80 : 120;
+  }
 
   return score - depth * 3;
 }
 
-const STOPWORDS = new Set([
-  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'how', 'why',
-  'what', 'fix', 'help', 'make', 'work', 'use', 'using', 'please', 'about',
-]);
-
 export function taskTerms(task) {
-  if (!task) return [];
-  return [...new Set(String(task).toLowerCase().match(/[a-z_][\w-]{2,}/g) || [])]
-    .filter((word) => !STOPWORDS.has(word));
+  return questionTerms(task);
 }
 
 function taskRelevance(item, terms) {
   if (terms.length === 0) return 0;
   const haystack = `${item.rel}\n${item.content}`.toLowerCase();
   const hits = terms.reduce((sum, term) => sum + (haystack.includes(term) ? 1 : 0), 0);
-  return Math.min(1500, hits * 60);
+  const kind = classifyFile(item.rel);
+  const weight = kind === 'source' ? 85 : kind === 'docs' ? 25 : kind === 'test' ? 20 : 45;
+  return Math.min(1800, hits * weight);
 }
 
-const DEFINE_LINE = /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:class|function|def|interface|type|struct|enum|impl|trait|module|namespace|func|const|let|var)\b|^\s*(?:pub|public|private|protected|static|final)\s+|^export\s+|^module\.exports\b/i;
+const DEFINE_LINE = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:class|function|def|interface|type|struct|enum|impl|trait|module|namespace|func|const|let|var)\b|^export\s+|^module\.exports\b/i;
+const CONSTANT_LINE = /^\s*(?:export\s+)?(?:const|let|var)\s+[A-Z][A-Z0-9_]*\b/;
 const IMPORT_LINE = /^\s*(?:import|from|require|using|package|#include)\b/i;
 const HEADING_LINE = /^#{1,6}\s+\S/;
 const MARKER_LINE = /^\s*(?:TODO|FIXME|NOTE|HACK)\b/i;
@@ -335,7 +361,8 @@ function outlineScore(line, index, terms) {
   if (!text) return 0;
   const lower = text.toLowerCase();
   if (terms.some((term) => lower.includes(term))) return 7;
-  if (HEADING_LINE.test(text) || DEFINE_LINE.test(text)) return 6;
+  if (CONSTANT_LINE.test(line)) return 7;
+  if (HEADING_LINE.test(text) || DEFINE_LINE.test(line)) return 6;
   if (IMPORT_LINE.test(text)) return 5;
   if (MARKER_LINE.test(text)) return 4;
   if (index < 8 && (text.startsWith('//') || text.startsWith('*') || text.startsWith('/*'))) return 3;
@@ -344,18 +371,33 @@ function outlineScore(line, index, terms) {
 
 /**
  * Produce a compact structural skeleton of a file: imports, definitions,
- * headings and task-relevant lines. This is a dependency-free approximation
- * of a repo map. It is never claimed to be lossless.
+ * constants, headings and task-relevant lines. `protectedTerms` marks lines
+ * that must survive even when the cap is tight — those are the exact facts a
+ * caller asked to keep.
  */
-export function buildOutline(text, terms = [], capTokens = Infinity) {
+export function buildOutline(text, terms = [], capTokens = Infinity, protectedTerms = []) {
   const lines = String(text).split(/\r?\n/);
-  const scored = lines.map((line, index) => ({
-    line,
-    index,
-    score: outlineScore(line, index, terms),
-  }));
+  const scored = lines.map((line, index) => {
+    const lower = line.toLowerCase();
+    const isProtected = protectedTerms.some((term) => lower.includes(String(term).toLowerCase()))
+      || CONSTANT_LINE.test(line)
+      || DEFINE_LINE.test(line);
+    return { line, index, score: outlineScore(line, index, terms), protected: isProtected };
+  });
 
-  let kept = scored.filter((item) => item.score >= 5 || item.index < 3);
+  // A term match alone is not enough: keep a little context around it so the
+  // line still makes sense when it is shown outside the original file.
+  const contextLines = new Set();
+  for (const item of scored) {
+    const lower = item.line.toLowerCase();
+    if (terms.some((term) => lower.includes(term))) {
+      for (let i = Math.max(0, item.index - 1); i <= Math.min(scored.length - 1, item.index + 2); i += 1) {
+        contextLines.add(i);
+      }
+    }
+  }
+
+  let kept = scored.filter((item) => item.score >= 5 || item.index < 3 || contextLines.has(item.index));
   if (kept.length === 0) kept = scored.filter((item) => item.line.trim()).slice(0, 10);
   if (kept.length === 0) return null;
 
@@ -368,7 +410,7 @@ export function buildOutline(text, terms = [], capTokens = Infinity) {
   let outline = render(kept);
   while (estimateTokens(outline) > capTokens && kept.length > 1) {
     const removable = kept
-      .filter((item) => item.index >= 3)
+      .filter((item) => !item.protected && item.index >= 3)
       .sort((a, b) => a.score - b.score || b.index - a.index)[0];
     if (!removable) break;
     kept = kept.filter((item) => item !== removable);
@@ -402,6 +444,7 @@ export function buildContext(root, options = {}) {
     noOutline = false,
     ask = '',
     useHistory = true,
+    facts = [],
   } = options;
 
   if (!Number.isFinite(budget) || budget < 0) throw new Error('budget must be a non-negative number');
@@ -422,7 +465,9 @@ export function buildContext(root, options = {}) {
   const fileCap = maxFileTokens === undefined
     ? (budget === 0 ? 0 : Math.max(1, Math.floor(usable * DEFAULT_FILE_CAP_RATIO)))
     : maxFileTokens;
-  const terms = taskTerms(task);
+  const factTermList = factTerms(facts);
+  const terms = [...new Set([...taskTerms(task), ...factTermList])];
+  const docsWanted = isDocQuestion(task);
   const historyScores = useHistory ? gitHistoryScores(root) : new Map();
   const changed = diff === undefined ? null : changedFiles(root, diff || 'HEAD');
   let files = collectFiles(root, { include, exclude, respectGitignore, maxBytes, maxFiles });
@@ -432,6 +477,19 @@ export function buildContext(root, options = {}) {
       throw new Error('No changed text files found. Nothing to pack.');
     }
   }
+
+  // For a code question, docs and tests are not useful filler when real
+  // implementation files are available. They must still be reachable when the
+  // caller explicitly includes/focuses them or asks a documentation question.
+  if (!docsWanted && include.length === 0 && focus.length === 0
+    && files.some((file) => classifyFile(file.rel) === 'source')) {
+    files = files.filter((file) => !['docs', 'test'].includes(classifyFile(file.rel)));
+  }
+
+  const knownPaths = new Set(matchKnownPaths(
+    files.map((file) => file.rel),
+    pathsFromQuestion(task),
+  ));
 
   const items = files.map((file) => {
     let content = fs.readFileSync(file.abs, 'utf8');
@@ -454,11 +512,27 @@ export function buildContext(root, options = {}) {
     };
   });
 
-  for (const item of items) item.taskScore = taskRelevance(item, terms);
+  const factScores = new Map();
+  for (const item of items) {
+    item.taskScore = taskRelevance(item, terms);
+    const lower = item.content.toLowerCase();
+    const count = facts.reduce(
+      (sum, fact) => sum + (lower.includes(String(fact).toLowerCase()) ? 1 : 0), 0,
+    );
+    if (count > 0) factScores.set(item.rel, count);
+  }
+  const factPaths = new Set(factScores.keys());
 
+  const scoreContext = {
+    docsWanted,
+    knownPaths,
+    factScores,
+    hasFacts: facts.length > 0,
+    hasSource: items.some((item) => classifyFile(item.rel) === 'source'),
+  };
   items.sort((a, b) => {
-    const sa = scoreFile(a.rel, a.depth, focus, changed, historyScores) + a.taskScore;
-    const sb = scoreFile(b.rel, b.depth, focus, changed, historyScores) + b.taskScore;
+    const sa = scoreFile(a.rel, a.depth, focus, changed, historyScores, scoreContext) + a.taskScore;
+    const sb = scoreFile(b.rel, b.depth, focus, changed, historyScores, scoreContext) + b.taskScore;
     return sb - sa || a.tokens - b.tokens || a.rel.localeCompare(b.rel, 'en');
   });
 
@@ -480,7 +554,7 @@ export function buildContext(root, options = {}) {
     // Keep one file even when the budget is tiny, so the output is never empty.
     if (selected.length === 0) {
       const content = fileCap > 0 && !noOutline
-        ? buildOutline(item.content, terms, fileCap) || item.content
+        ? buildOutline(item.content, terms, fileCap, factTermList) || item.content
         : item.content;
       const tokens = estimateTokens(content);
       selected.push({ ...item, content, tokens, outlined: content !== item.content, originalTokens: item.tokens });
@@ -492,7 +566,7 @@ export function buildContext(root, options = {}) {
     if (fileCap > 0 && !noOutline) {
       const room = usable - used;
       if (room > 0) {
-        const outline = buildOutline(item.content, terms, Math.min(fileCap, room));
+        const outline = buildOutline(item.content, terms, Math.min(fileCap, room), factTermList);
         if (outline) {
           const tokens = estimateTokens(outline);
           selected.push({ ...item, content: outline, tokens, outlined: true, originalTokens: item.tokens });
@@ -534,6 +608,9 @@ export function buildContext(root, options = {}) {
       mode: changed ? 'diff' : 'full',
       task: task || null,
       ask: ask || null,
+      facts: [...facts],
+      factPaths: [...factPaths],
+      knownPaths: [...knownPaths],
     },
     files: selected,
     skipped,

@@ -72,7 +72,8 @@ test('budget omits lower-priority files', (t) => {
 
   const ctx = buildContext(tmp.dir, { budget: 50 });
   assert.equal(ctx.meta.included, 1);
-  assert.equal(ctx.meta.omitted, 2);
+  // README.md is filtered out for a code question; one JS file is omitted by budget.
+  assert.equal(ctx.meta.omitted, 1);
 });
 
 test('maxLines truncates long files', (t) => {

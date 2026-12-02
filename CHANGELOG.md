@@ -6,6 +6,29 @@ All notable changes to this project are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-02
+
+### Added
+
+- `--fact` / MCP `facts`: exact strings that must survive packing. Missing
+  facts are recovered as labelled source lines in a `Key facts` block, with
+  `meta.factCoverage` and `meta.unresolvedFacts` on every result.
+- `npm run realcheck`: eight real-repo tasks compare token cost against the
+  files a careful agent would open and fail if any required fact is lost.
+- `contextpack/scope` and `contextpack/coverage` exports.
+
+### Changed
+
+- Auto mode now detects narrow scope from `--include`, `--diff`, named file
+  paths, named code symbols and `--fact`. Narrow scopes are kept whole and use
+  the bare/minimal format instead of being outlined.
+- Code questions drop docs and tests entirely when implementation files exist;
+  documentation questions reverse the preference.
+- Fact selection chooses the smallest set of files covering all facts and
+  prefers files that define named symbols over files that merely mention them.
+- `meta.termCoverage` reports how many question terms survive the formatted
+  output.
+
 ## [0.6.0] - 2026-12-02
 
 ### Added

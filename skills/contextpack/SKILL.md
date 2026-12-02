@@ -17,11 +17,22 @@ that file's body plus your question; opening the file is just as cheap.
 ## Default move
 
 Run auto mode with the question. It picks the smallest useful pack (about 4000
-tokens) and keeps the top files whole:
+tokens). If the question names a file path or a code symbol, auto mode pins that
+file and keeps it whole instead of outlining it:
 
 ```bash
 npx -y contextpack-cli@latest . --auto --ask "<the user's question>" -o context.md
 ```
+
+If exact identifiers or strings must survive, add `--fact` (repeatable):
+
+```bash
+contextpack . --auto --ask "How are finding IDs made?" \
+  --fact 'hashlib.sha256' --fact 'use_ids' -o context.md
+```
+
+Check `meta.factCoverage` in JSON output, or the `Key facts` block in Markdown.
+If a fact is unresolved, fetch that source file directly.
 
 If `contextpack` is installed globally, prefer `contextpack` over `npx`.
 
@@ -81,3 +92,5 @@ on the `contextpack` entry in `~/.config/opencode/opencode.json`.
 4. Never dump a whole repo into context when a scoped or diff pack answers it.
 5. If output is truncated or a file is outlined, say so and fetch that file specifically.
 6. If a pack says `+N vs raw`, narrow the pack or use a minimal format instead of claiming savings.
+7. Pass `--fact` (or MCP `facts`) when the answer must contain exact strings; confirm coverage before answering.
+8. For code questions, docs and tests are dropped while source files exist; use a documentation question or `--include` when you actually want docs.

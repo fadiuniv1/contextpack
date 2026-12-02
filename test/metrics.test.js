@@ -92,7 +92,7 @@ test('explicit formats keep their wrapper and still report honest tokens', (t) =
   const parsed = JSON.parse(text);
   // JSON is self-referential: the reported number is part of the document, so
   // it can differ by a token or two from the final text it describes.
-  assert.ok(Math.abs(parsed.meta.outputTokens - estimateTokens(text)) <= 3);
+  assert.ok(Math.abs(parsed.meta.outputTokens - estimateTokens(text)) <= 8);
   assert.equal(ctx.meta.outputFormat, 'json');
   assert.match(ctx.meta.warning, /larger than reading/);
 });

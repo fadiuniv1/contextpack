@@ -8,7 +8,7 @@ import {
 import { renderWithMetrics } from './metrics.js';
 import { buildContext, DEFAULT_BUDGET, DEFAULT_MAX_LINES } from './pack.js';
 
-const VERSION = '0.6.0';
+const VERSION = '0.7.0';
 
 const PROFILES = { '8k': 8000, '32k': 32000, '128k': 128000, '200k': 200000 };
 
@@ -26,6 +26,7 @@ Options:
       --max-file-tokens <n>  Cap each file; 0 disables the cap (default: 25% of usable budget)
       --no-outline       Skip oversized files instead of showing a structural outline
       --ask <text>       Append a ready-to-paste question section
+      --fact <text>      Exact fact that must survive packing (repeatable)
       --profile <name>   8k | 32k | 128k | 200k preset budget
       --task <text>      Boost files relevant to a task, e.g. "fix auth token refresh"
   -f, --focus <glob>     Prioritize matching files (repeatable)
@@ -83,6 +84,7 @@ export function parseArgs(argv) {
     maxFileTokens: undefined,
     noOutline: false,
     ask: '',
+    facts: [],
     budgetExplicit: false,
     auto: false,
     explicit: new Set(),
@@ -148,6 +150,11 @@ export function parseArgs(argv) {
       case '--ask':
         options.ask = take();
         mark('ask');
+        break;
+      case '--fact':
+      case '--facts':
+        options.facts.push(take());
+        mark('facts');
         break;
       case '--profile': {
         const name = take().toLowerCase();
@@ -277,6 +284,7 @@ function packFromOptions(options) {
       maxFileTokens: options.maxFileTokens,
       noOutline: options.noOutline,
       ask: options.ask,
+      facts: options.facts,
     });
     const text = renderWithMetrics(ctx, () => renderContext(ctx, options));
     return { ctx, text };
@@ -301,6 +309,7 @@ function packFromOptions(options) {
   if (explicit.has('diff')) autoOptions.diff = options.diff;
   if (explicit.has('ask')) autoOptions.ask = options.ask;
   if (explicit.has('task')) autoOptions.task = options.task;
+  if (explicit.has('facts')) autoOptions.facts = options.facts;
   if (explicit.has('format')) autoOptions.format = options.format;
 
   const packed = autoPack(options.path, autoOptions);

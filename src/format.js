@@ -54,9 +54,18 @@ export function formatPlain(ctx) {
   return `${parts.join('\n\n')}\n`;
 }
 
+export function formatFactBlock(items = [], heading = 'Key facts') {
+  if (items.length === 0) return '';
+  const lines = items.map(
+    (item) => `- \`${item.path}:${item.line}\`: ${item.text}`,
+  );
+  return `\n---\n\n## ${heading}\n\n${lines.join('\n')}\n`;
+}
+
 export function formatJson(ctx) {
   return `${JSON.stringify({
     meta: ctx.meta,
+    keyFacts: ctx.keyFacts || [],
     files: ctx.files.map((file) => ({
       path: file.rel,
       tokens: file.tokens,

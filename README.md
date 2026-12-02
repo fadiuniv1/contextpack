@@ -275,10 +275,17 @@ This follows the same idea as aider's repository map: give the model a compact s
 
 ## Automatic mode, skill and MCP
 
-`--auto` picks the smallest useful pack for a question. It ranks candidates with
-a free unlimited-budget pass, keeps the top four files whole, outlines the next
-most relevant ones and caps the result at 4000 tokens by default. The question
-becomes both the ranking task and a ready-to-paste Question section.
+`--auto` picks the smallest useful pack for a question. For an unknown scope it
+ranks candidates with a free unlimited-budget pass, keeps the most relevant
+source files whole, outlines the next most relevant ones and caps the result at
+4000 tokens by default. The question becomes both the ranking task and a
+ready-to-paste Question section.
+
+For a **narrow scope** — `--include`, `--diff`/`--changedOnly`, a real file path
+or a named code symbol in the question, or one or more `--fact` values — auto
+mode treats those files as the answer. It keeps them whole, skips outlines and
+uses the cheapest format (`bare` for one file, `minimal` for several). That is
+what stops a known-file question from costing more than simply reading the file.
 
 ~~~bash
 npx contextpack-cli . --auto --ask "Why does the auth refresh fail?" -o context.md
@@ -286,10 +293,19 @@ npx contextpack-cli . --auto --ask "Why does the auth refresh fail?" -o context.
 # Review only what changed, still auto-sized
 npx contextpack-cli . --auto --diff main --ask "Review these changes" -o context.md
 
+# Guarantee that exact strings survive packing (repeatable)
+npx contextpack-cli . --auto --ask "How are finding IDs made?" \
+  --fact 'hashlib.sha256' --fact 'use_ids' -o context.md
+
 # Need more detail? Raise the ceiling or override any auto choice
 npx contextpack-cli . --auto --ask "..." --budget 8000 -o context.md
 npx contextpack-cli . --auto --ask "..." --max-file-tokens 0 -o context.md
 ~~~
+
+`--fact` is also available in `pack_context` as the `facts` array. If a fact is
+missing after packing, contextpack recovers the exact source lines into a
+`Key facts` block and reports `meta.factCoverage` plus `meta.unresolvedFacts`.
+It never silently claims the fact was preserved.
 
 Explicit flags always win over the auto choices. As a library:
 
@@ -319,7 +335,8 @@ opencode mcp list
 `pack_overview` lists candidate paths and token costs without file contents, so
 an agent can choose an `include` or `exclude` pattern before packing.
 `pack_context` returns the compact pack for a question. Both redact secrets by
-default and accept the same tuning options as `--auto`.
+default and accept the same tuning options as `--auto`. Pass `facts` to
+`pack_context` when the answer must contain exact identifiers or strings.
 
 ---
 
@@ -354,22 +371,38 @@ chosen formats are respected; they still get honest numbers and a warning.
 The skill and MCP tool description also say when *not* to pack: if you already
 know one file, read it directly.
 
-### Benchmark gate
+### Real-work check
 
-`npm run bench` prints real scenarios with named baselines. The same scenarios
-run in `npm test` and fail the build if auto mode regresses against the files
-it selected.
+`npm run realcheck` runs task-shaped checks against the actual `contextpack`
+and `issuegap` repositories in this workspace. For each task it names:
 
-| Scenario | Output | Raw selected | All candidates | vs selected | vs repo | Format |
-| --- | ---: | ---: | ---: | ---: | ---: | --- |
-| One known file | 318 | 311 | 311 | -2% | -2% | bare |
-| Two targeted files | 1203 | 1169 | 1169 | -3% | -3% | minimal |
-| Unfamiliar repo | 2025 | 2070 | 12740 | +2% | 84% | minimal |
+- the files a careful agent would open (**oracle**),
+- exact strings that must survive (**facts**),
+- the token ceiling and expected fact coverage.
 
-The small positive or negative numbers against "raw selected" are question and
-path-label tokens — unavoidable when the answer must identify files. The large
-saving against "repo" is the useful one for unknown scope. All counts are local
-estimates, not tokenizer-exact.
+A task fails unless every fact is present, no fact is unresolved, and the
+formatted output is not larger than the oracle plus a small tolerance. This is
+the check that catches what a headline percentage misses: saving tokens by
+dropping the answer.
+
+| Task | Output | Oracle | Saving | Facts | Format |
+| --- | ---: | ---: | ---: | ---: | --- |
+| No-regression guard | 3545 | 5399 | 34% | 6/6 | markdown |
+| Clipboard + strict redaction | 1598 | 3724 | 57% | 4/4 | minimal |
+| Git-history ranking | 3537 | 9544 | 63% | 4/4 | markdown |
+| Known symbol (`autoPack`) | 3629 | 3628 | 0% | 4/4 | bare |
+| Unknown scope | 3762 | 10353 | 64% | 4/4 | markdown |
+| issuegap stable IDs + diff | 3341 | 3312 | -1% | 4/4 | minimal |
+| issuegap suppression | 777 | 5211 | 85% | 4/4 | bare |
+| issuegap `--fail-on` | 1573 | 4544 | 65% | 4/4 | bare |
+
+The known-symbol case intentionally lands at 0%: returning the full file is
+worth exactly the same as reading it, and the wrapper is dropped. The small
+`-1%` on the issuegap ID case is path-label overhead; every required fact is
+still present. All counts are local estimates, not tokenizer-exact.
+
+`npm run bench` remains a smaller synthetic smoke test. The deterministic
+versions of these real checks also run under `npm test`.
 
 ---
 
@@ -385,6 +418,7 @@ estimates, not tokenizer-exact.
 | --max-file-tokens N | Cap each file. 0 disables the cap. Default 25% of usable budget. |
 | --no-outline | Skip oversized files instead of showing an outline. |
 | --ask TEXT | Append a ready-to-paste Question section. Its estimated tokens are included in the reserved budget. |
+| --fact TEXT | Exact string that must survive packing. Repeatable. Recovers missing lines into a Key facts block. |
 | --profile NAME | Preset budget: 8k, 32k, 128k or 200k. |
 | --task TEXT | Boost files and outline lines relevant to a task. |
 | -f, --focus GLOB | Prioritize matching files. Repeatable. |
@@ -408,13 +442,14 @@ estimates, not tokenizer-exact.
 
 Files are scored, sorted by score and then by size, and processed in that order.
 
-1. Changed files from --diff and --focus matches get the highest priority.
-2. Source code ranks above documentation, then configuration, then everything else.
-3. Root-level README.md, AGENTS.md, CLAUDE.md, package.json, Dockerfile, Makefile and similar files get a bonus.
-4. Test, fixture and snapshot files rank slightly lower.
-5. Shallower files rank above deeply nested ones; smaller files win ties.
-6. --task keyword matches add up to 1500 points and influence outline line selection.
-7. Files touched in recent commits get a smaller bonus, capped at 1200 points. Use --no-history to turn this off.
+1. Changed files from --diff, --focus matches, files named in the question and files defining a named symbol get the highest priority. Narrow scopes are kept whole.
+2. Source code ranks above documentation, then configuration, then everything else. For a code question, docs and tests are dropped entirely when source files exist.
+3. Documentation questions flip the preference toward README, CHANGELOG and skill files.
+4. --fact values choose the smallest set of files that covers every fact, preferring the file that actually defines a named symbol.
+5. Root-level AGENTS.md, CLAUDE.md, package.json, Dockerfile, Makefile and similar files get a bonus only when relevant.
+6. Shallower files rank above deeply nested ones; smaller files win ties.
+7. --task keyword matches influence ranking and outline line selection.
+8. Files touched in recent commits get a smaller bonus, capped at 1200 points. Use --no-history to turn this off.
 
 Each file then follows this path:
 

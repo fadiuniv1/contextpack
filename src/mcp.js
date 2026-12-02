@@ -3,7 +3,7 @@ import { buildContext } from './pack.js';
 
 const PROTOCOL_VERSION = '2025-06-18';
 
-export const SERVER_INFO = { name: 'contextpack', version: '0.6.0' };
+export const SERVER_INFO = { name: 'contextpack', version: '0.7.0' };
 
 const textResult = (text, isError = false) => ({
   content: [{ type: 'text', text }],
@@ -13,6 +13,7 @@ const textResult = (text, isError = false) => ({
 const PACK_PROPERTIES = {
   path: { type: 'string', description: 'Directory to pack. Defaults to the server working directory.' },
   question: { type: 'string', description: 'What the model wants to know or do. Drives file ranking and outline lines.' },
+  facts: { type: 'array', items: { type: 'string' }, description: 'Exact strings that must survive packing. Missing ones are recovered as labelled key lines.' },
   maxTokens: { type: 'number', description: 'Token ceiling for the returned pack. Default 4000.' },
   targetFiles: { type: 'number', description: 'Number of top files to keep whole. Default 4.' },
   format: { type: 'string', enum: ['markdown', 'plain', 'json'], description: 'Output format. Default markdown.' },
@@ -71,6 +72,7 @@ function autoOptions(args) {
     question: args.question || '',
     maxTokens: args.maxTokens,
     targetFiles: args.targetFiles,
+    facts: args.facts || [],
   };
   if (args.format) options.format = args.format;
   for (const key of [

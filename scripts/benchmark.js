@@ -38,7 +38,7 @@ const scenarios = [
   },
   {
     name: 'unfamiliar repo',
-    question: 'feature7',
+    question: 'which module implements a feature',
     options: { maxTokens: 3000 },
     make: (repo) => {
       for (let i = 0; i < 30; i += 1) repo.write(`src/module${i}.js`, body(`feature${i}`, 60));

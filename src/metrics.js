@@ -1,3 +1,4 @@
+import { factCoverage, termCoverage } from './coverage.js';
 import { estimateTokens } from './tokens.js';
 
 /**
@@ -23,6 +24,10 @@ export function addOutputMetrics(ctx, output) {
   meta.savedVsRawSelected = rawSelected > 0 ? 1 - outputTokens / rawSelected : 0;
   meta.savedVsCandidates = rawCandidate > 0 ? 1 - outputTokens / rawCandidate : 0;
   meta.netLargerThanRaw = outputTokens > rawSelected + (meta.askTokens || 0);
+  meta.termCoverage = termCoverage(output, meta.ask || meta.task || '');
+  if (meta.facts && meta.facts.length > 0) {
+    meta.factCoverage = factCoverage(output, meta.facts);
+  }
   if (meta.netLargerThanRaw && !meta.warning) {
     meta.warning = 'Output is larger than reading the selected files directly. Narrow the pack or use a minimal format.';
   }

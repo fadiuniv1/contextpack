@@ -1,6 +1,6 @@
 {
   "name": "contextpack-cli",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Pack a repository into a token-budgeted Markdown file for LLMs and coding agents. Zero dependencies.",
   "type": "module",
   "bin": {
@@ -12,6 +12,8 @@
     ".": "./src/pack.js",
     "./cli": "./src/cli.js",
     "./auto": "./src/auto.js",
+    "./coverage": "./src/coverage.js",
+    "./scope": "./src/scope.js",
     "./mcp": "./src/mcp.js"
   },
   "files": [
@@ -26,6 +28,7 @@
   "scripts": {
     "test": "node --test",
     "bench": "node scripts/benchmark.js",
+    "realcheck": "node scripts/real-check.js",
     "start": "node bin/contextpack.js",
     "mcp": "node bin/contextpack-mcp.js"
   },
