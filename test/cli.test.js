@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
-import { parseArgs } from '../src/cli.js';
+import { main, parseArgs } from '../src/cli.js';
 
 test('--diff accepts an inline ref', () => {
   assert.equal(parseArgs(['--diff=main']).diff, 'main');
@@ -54,4 +57,41 @@ test('--max-files parses and validates', () => {
   assert.equal(parseArgs(['--max-files=25']).maxFiles, 25);
   assert.equal(parseArgs([]).maxFiles, 3000);
   assert.throws(() => parseArgs(['--max-files', '0']), /Invalid max-files/);
+});
+
+test('--profile marks the budget explicit so --auto uses it', () => {
+  const options = parseArgs(['--auto', '--profile', '8k']);
+  assert.equal(options.budget, 8000);
+  assert.equal(options.explicit.has('budget'), true);
+});
+
+test('--auto honors an explicit --max-files cap', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'contextpack-maxfiles-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (let i = 0; i < 4; i += 1) {
+    fs.writeFileSync(path.join(dir, `alpha${i}.js`), `export const alpha${i} = ${i};\n`);
+  }
+  const outFile = path.join(dir, 'out.json');
+  const code = main([dir, '--auto', '--ask', 'alpha', '--max-files', '1', '--format', 'json', '-o', outFile]);
+  assert.equal(code, 0);
+  const data = JSON.parse(fs.readFileSync(outFile, 'utf8'));
+  assert.equal(data.files.length, 1);
+});
+
+test('non-auto --fact appends a Key facts block for omitted text', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'contextpack-facts-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'app.js'), [
+    'const one = 1;',
+    'const two = 2;',
+    'const three = 3;',
+    'const needle = "keep-me";',
+    '',
+  ].join('\n'));
+  const outFile = path.join(dir, 'out.md');
+  const code = main([dir, '--fact', 'needle', '--max-lines', '2', '--budget', '0', '-o', outFile]);
+  assert.equal(code, 0);
+  const text = fs.readFileSync(outFile, 'utf8');
+  assert.match(text, /## Key facts/);
+  assert.match(text, /needle/);
 });

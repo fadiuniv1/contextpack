@@ -25,7 +25,7 @@ Filling a context window to the last token produces a prompt the model cannot an
 - [Tutorial: from zero to a ready-to-paste context file](#tutorial-from-zero-to-a-ready-to-paste-context-file)
 - [Headroom, file caps and outlines](#headroom-file-caps-and-outlines)
 - [Automatic mode, skill and MCP](#automatic-mode-skill-and-mcp)
-- [Honest token accounting](#honest-token-accounting)
+- [Token accounting](#token-accounting)
 - [Command reference](#command-reference)
 - [How files are selected](#how-files-are-selected)
 - [Recipes](#recipes)
@@ -342,7 +342,7 @@ default and accept the same tuning options as `--auto`. Pass `facts` to
 
 ---
 
-## Honest token accounting
+## Token accounting
 
 A pack is only smaller if the **whole pasted document** is smaller than the
 alternative. Headers, fences, the directory tree and the question all cost
@@ -595,6 +595,4 @@ Ideas and pull requests are welcome. Open an issue first for anything large.
 
 ## Contributing and license
 
-See CONTRIBUTING.md for setup and ground rules. MIT licensed — see LICENSE.
-
-If this saved you time, a star helps other developers find it.
+See CONTRIBUTING.md for setup and ground rules. MIT licensed - see LICENSE.

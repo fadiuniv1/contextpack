@@ -27,7 +27,10 @@ export function parseIgnoreFile(text, base = '') {
     if (dirOnly) line = line.slice(0, -1);
     if (!line) continue;
 
-    const pattern = normalizedBase ? `${normalizedBase}/${line}` : line;
+    const hasSlash = line.includes('/');
+    const pattern = normalizedBase
+      ? (anchored || hasSlash ? `${normalizedBase}/${line}` : `${normalizedBase}/**/${line}`)
+      : line;
     const compiled = compileGlob(pattern, { forceAnchored: anchored });
 
     rules.push({

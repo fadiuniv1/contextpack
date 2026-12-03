@@ -34,5 +34,6 @@ test('directory-only rules do not match files', () => {
 test('rules from nested ignore files are relative to that directory', () => {
   const nested = parseIgnoreFile('*.generated.js\n', 'src/api');
   assert.equal(isIgnored('src/api/foo.generated.js', false, nested), true);
+  assert.equal(isIgnored('src/api/deep/foo.generated.js', false, nested), true);
   assert.equal(isIgnored('src/foo.generated.js', false, nested), false);
 });

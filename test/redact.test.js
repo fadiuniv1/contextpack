@@ -9,6 +9,19 @@ test('redacts key/value secrets but keeps the key name', () => {
   assert.match(output, /PORT=3000/);
 });
 
+test('redacts JSON-quoted secrets', () => {
+  const input = '{"api_key": "supersecretvalue123", "port": 3000}';
+  const output = redactSecrets(input);
+  assert.match(output, /"api_key": "\[REDACTED\]"/);
+  assert.doesNotMatch(output, /supersecretvalue123/);
+  assert.match(output, /"port": 3000/);
+});
+
+test('redacts quoted secret values that contain spaces', () => {
+  const input = 'password: "correct horse battery staple"';
+  assert.equal(redactSecrets(input), 'password: "[REDACTED]"');
+});
+
 test('redacts provider tokens and GitHub tokens', () => {
   const input = 'sk-abcdefghijklmnop1234567890 and ghp_abcdefghijklmnopqrstuvwxyz0123456789';
   const output = redactSecrets(input);
