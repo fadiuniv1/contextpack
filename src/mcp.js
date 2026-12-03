@@ -1,9 +1,10 @@
 import { autoPack } from './auto.js';
 import { buildContext } from './pack.js';
+import { VERSION } from './version.js';
 
 const PROTOCOL_VERSION = '2025-06-18';
 
-export const SERVER_INFO = { name: 'contextpack', version: '0.7.1' };
+export const SERVER_INFO = { name: 'contextpack', version: VERSION };
 
 const textResult = (text, isError = false) => ({
   content: [{ type: 'text', text }],

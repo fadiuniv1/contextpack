@@ -8,6 +8,11 @@ import test from 'node:test';
 import { handleMessage, runMcpServer, SERVER_INFO, TOOLS } from '../src/mcp.js';
 
 const request = (id, method, params = {}) => ({ jsonrpc: '2.0', id, method, params });
+const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+
+test('server info version matches package.json', () => {
+  assert.equal(SERVER_INFO.version, pkg.version);
+});
 
 test('initialize advertises the tool capability', () => {
   const response = handleMessage(request(1, 'initialize', { protocolVersion: '2025-06-18' }));

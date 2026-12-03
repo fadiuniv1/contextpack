@@ -1,14 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { autoPack } from './auto.js';
+import { applyFacts, autoPack } from './auto.js';
 import { copyToClipboard } from './clipboard.js';
 import {
   formatCount, formatJson, formatList, formatMarkdown, formatPlain,
 } from './format.js';
 import { renderWithMetrics } from './metrics.js';
 import { buildContext, DEFAULT_BUDGET, DEFAULT_MAX_FILES, DEFAULT_MAX_LINES } from './pack.js';
-
-const VERSION = '0.7.2';
+import { VERSION } from './version.js';
 
 const PROFILES = { '8k': 8000, '32k': 32000, '128k': 128000, '200k': 200000 };
 
@@ -162,6 +161,7 @@ export function parseArgs(argv) {
         const name = take().toLowerCase();
         if (!PROFILES[name]) throw new UsageError(`Unknown profile "${name}". Use 8k, 32k, 128k or 200k.`);
         options.profile = name;
+        mark('budget');
         break;
       }
       case '--task':
@@ -294,7 +294,10 @@ function packFromOptions(options) {
       facts: options.facts,
     });
     const text = renderWithMetrics(ctx, () => renderContext(ctx, options));
-    return { ctx, text };
+    const output = !options.list && options.facts.length > 0
+      ? applyFacts(options.path, ctx, options, options.facts, text, options.format)
+      : text;
+    return { ctx, text: output };
   }
 
   const autoOptions = { question: options.ask || options.task };
@@ -304,6 +307,7 @@ function packFromOptions(options) {
   }
   if (explicit.has('reserve')) autoOptions.reserve = options.reserve;
   if (explicit.has('maxFileTokens')) autoOptions.maxFileTokens = options.maxFileTokens;
+  if (explicit.has('maxFiles')) autoOptions.maxFiles = options.maxFiles;
   if (explicit.has('maxLines')) autoOptions.maxLines = options.maxLines;
   if (explicit.has('noOutline')) autoOptions.noOutline = options.noOutline;
   if (explicit.has('redact')) autoOptions.redact = options.redact;

@@ -24,7 +24,7 @@ const CODE_FILE_CAP_RATIO = 0.45;
 const FULL_MAX_LINES = 2000;
 
 const OVERRIDABLE = [
-  'budget', 'reserve', 'task', 'ask', 'maxFileTokens', 'maxLines', 'noOutline',
+  'budget', 'reserve', 'task', 'ask', 'maxFileTokens', 'maxLines', 'maxFiles', 'noOutline',
   'redact', 'useHistory', 'date', 'focus', 'include', 'exclude', 'diff',
   'respectGitignore',
 ];
@@ -345,6 +345,31 @@ function recoverFacts(root, ctx, plan, facts) {
 }
 
 /**
+ * Recover requested facts that are missing from the rendered pack and append
+ * the labelled `Key facts` block. Shared by auto and explicit packs.
+ */
+export function applyFacts(root, ctx, plan, facts, text, format) {
+  ctx.meta.factText = text;
+  const recovered = recoverFacts(root, ctx, plan, facts);
+  ctx.keyFacts = recovered.keyFacts;
+  ctx.meta.unresolvedFacts = recovered.unresolved;
+  if (ctx.keyFacts.length > 0) {
+    if (format === 'json') {
+      text = render(ctx, format);
+    } else {
+      text = `${text.replace(/\n+$/, '')}\n${formatFactBlock(ctx.keyFacts)}`;
+      addOutputMetrics(ctx, text);
+    }
+  }
+  ctx.meta.factCoverage = factCoverage(text, facts);
+  if (ctx.meta.unresolvedFacts.length > 0) {
+    const note = `Could not find ${ctx.meta.unresolvedFacts.length} requested fact(s) in this repository.`;
+    ctx.meta.warning = ctx.meta.warning ? `${ctx.meta.warning} ${note}` : note;
+  }
+  return text;
+}
+
+/**
  * Build a compact, question-aware context.
  * Returns { ctx, plan, text } where text is the measured, guarded output.
  */
@@ -378,23 +403,7 @@ export function autoPack(root, options = {}) {
 
   const facts = plan.facts || [];
   if (facts.length > 0) {
-    ctx.meta.factText = text;
-    const recovered = recoverFacts(root, ctx, plan, facts);
-    ctx.keyFacts = recovered.keyFacts;
-    ctx.meta.unresolvedFacts = recovered.unresolved;
-    if (ctx.keyFacts.length > 0) {
-      if (format === 'json') {
-        text = render(ctx, format);
-      } else {
-        text = `${text.replace(/\n+$/, '')}\n${formatFactBlock(ctx.keyFacts)}`;
-        addOutputMetrics(ctx, text);
-      }
-    }
-    ctx.meta.factCoverage = factCoverage(text, facts);
-    if (ctx.meta.unresolvedFacts.length > 0) {
-      const note = `Could not find ${ctx.meta.unresolvedFacts.length} requested fact(s) in this repository.`;
-      ctx.meta.warning = ctx.meta.warning ? `${ctx.meta.warning} ${note}` : note;
-    }
+    text = applyFacts(root, ctx, plan, facts, text, format);
   }
 
   ctx.meta.outputFormat = ctx.meta.outputFormat || format;
