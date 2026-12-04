@@ -29,6 +29,7 @@ Filling a context window to the last token produces a prompt the model cannot an
 - [Command reference](#command-reference)
 - [How files are selected](#how-files-are-selected)
 - [Recipes](#recipes)
+- [Showcase: five CLI scenes](docs/showcase.md)
 - [Use it as a library](#use-it-as-a-library)
 - [Privacy and secrets](#privacy-and-secrets)
 - [Troubleshooting](#troubleshooting)
