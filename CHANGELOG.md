@@ -6,6 +6,16 @@ All notable changes to this project are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-04
+
+### Added
+
+- `docs/showcase.md`: a text-only showcase of five real CLI scenes — candidate listing, question-driven auto packing, exact facts with JSON coverage, strict redaction, and diff-based review. Shipped in the npm package and linked from the README.
+
+### Changed
+
+- Version bumped to 0.7.3.
+
 ## [0.7.2] - 2026-12-03
 
 ### Added

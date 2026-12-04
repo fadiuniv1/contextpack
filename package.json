@@ -1,6 +1,6 @@
 {
   "name": "contextpack-cli",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Pack a repository into a token-budgeted Markdown file for LLMs and coding agents. Zero dependencies.",
   "type": "module",
   "bin": {
@@ -21,6 +21,7 @@
     "src",
     "scripts",
     "skills",
+    "docs",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"
