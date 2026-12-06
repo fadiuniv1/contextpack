@@ -22,13 +22,16 @@ test('initialize advertises the tool capability', () => {
   assert.equal(response.result.serverInfo.version, SERVER_INFO.version);
 });
 
-test('tools/list exposes pack_context and pack_overview with schemas', () => {
+test('tools/list exposes pack_context, pack_overview and check_secrets with schemas', () => {
   const response = handleMessage(request(2, 'tools/list'));
   const names = response.result.tools.map((tool) => tool.name);
-  assert.deepEqual(names, ['pack_context', 'pack_overview']);
+  assert.deepEqual(names, ['pack_context', 'pack_overview', 'check_secrets']);
   for (const tool of response.result.tools) {
     assert.equal(tool.inputSchema.type, 'object');
     assert.ok(tool.description.length > 20);
+    assert.equal(tool.annotations.readOnlyHint, true);
+    assert.equal(tool.annotations.destructiveHint, false);
+    assert.equal(tool.annotations.openWorldHint, false);
   }
   assert.deepEqual(TOOLS[0].inputSchema.properties.format.enum, ['markdown', 'plain', 'json']);
 });
@@ -78,6 +81,33 @@ test('pack_overview reports candidates without file contents', (t) => {
   assert.match(text, /Candidates: 2/);
   assert.match(text, /one\.js/);
   assert.doesNotMatch(text, /export const one/);
+});
+
+test('check_secrets reports locations without file contents', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'contextpack-mcp-secrets-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'config.js'), "export const token = 'ghp_abcdefghijklmnopqrstuvwxyz012345';\n");
+
+  const response = handleMessage(request(11, 'tools/call', {
+    name: 'check_secrets',
+    arguments: { path: root },
+  }));
+  const text = response.result.content[0].text;
+  assert.match(text, /High-confidence secrets: 1/);
+  assert.match(text, /config\.js:1/);
+  assert.doesNotMatch(text, /ghp_abcdefghijklmnopqrstuvwxyz/);
+});
+
+test('pack_overview shows largest-file concentration', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'contextpack-mcp-conc-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'one.js'), 'export const one = 1;\n');
+
+  const response = handleMessage(request(12, 'tools/call', {
+    name: 'pack_overview',
+    arguments: { path: root },
+  }));
+  assert.match(response.result.content[0].text, /Largest 4 files cover ~\d+% of raw tokens/);
 });
 
 test('runMcpServer handles newline-delimited messages', () => {
