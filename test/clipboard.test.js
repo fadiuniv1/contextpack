@@ -30,10 +30,26 @@ test('Windows tries PowerShell then clip.exe', () => {
   assert.equal(fallback.calls[1].command, 'clip');
 });
 
+test('Windows throws when both copy commands fail', () => {
+  const rec = recorder(1);
+  assert.throws(
+    () => copyToClipboard('hello', { platform: 'win32', spawn: rec.spawn }),
+    /Clipboard copy failed/,
+  );
+});
+
 test('macOS uses pbcopy', () => {
   const rec = recorder();
   assert.equal(copyToClipboard('hello', { platform: 'darwin', spawn: rec.spawn }), true);
   assert.equal(rec.calls[0].command, 'pbcopy');
+});
+
+test('macOS throws when pbcopy fails', () => {
+  const rec = recorder(1);
+  assert.throws(
+    () => copyToClipboard('hello', { platform: 'darwin', spawn: rec.spawn }),
+    /Clipboard copy failed/,
+  );
 });
 
 test('Linux tries Wayland first', () => {
