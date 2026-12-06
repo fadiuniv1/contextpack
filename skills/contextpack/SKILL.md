@@ -1,6 +1,6 @@
 ---
-name: Contextpack
-description: Use before reading many files in a repo to get the smallest correct context for a question. Cuts token use while keeping relevant code.
+name: contextpack
+description: Use when you need to understand an unfamiliar repository, answer a code question across several files, review a diff, or fit repo context into a token budget. Pack the repo instead of opening many files one by one.
 ---
 
 # Contextpack
@@ -68,13 +68,16 @@ contextpack . --include '<that file>' --max-file-tokens 0 --no-date
 
 Redaction is on by default. Add `--strict-redact` when output must not contain a
 likely secret; it exits 3 and names file and line only. Never use `--no-redact`
-unless the repository is known to be clean.
+unless the repository is known to be clean. On MCP clients, run `check_secrets`
+first when sharing a repository you did not write: it reports file/line/rule
+only, never the secret value.
 
 ## MCP alternative
 
 MCP-capable clients can call `contextpack-mcp` instead of shell commands. It
-exposes `pack_context` (compact context for a question) and `pack_overview`
-(candidates and token costs only). Add the server with:
+exposes `pack_context` (compact context for a question), `pack_overview`
+(candidates and token costs only) and `check_secrets` (high-confidence secret
+locations only). Add the server with:
 
 ```bash
 opencode mcp add contextpack --global -- npx -y -p contextpack-cli@latest contextpack-mcp
@@ -94,3 +97,4 @@ on the `contextpack` entry in `~/.config/opencode/opencode.json`.
 6. If a pack says `+N vs raw`, narrow the pack or use a minimal format instead of claiming savings.
 7. Pass `--fact` (or MCP `facts`) when the answer must contain exact strings; confirm coverage before answering.
 8. For code questions, docs and tests are dropped while source files exist; use a documentation question or `--include` when you actually want docs.
+9. Before sharing a pack from an unfamiliar repo, run the secret check (`--strict-redact` on the CLI, `check_secrets` on MCP) and review the locations it names.
