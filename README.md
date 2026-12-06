@@ -327,19 +327,37 @@ before reading many files and shows which mode to use for each situation.
 
 ### MCP server
 
-`contextpack-mcp` exposes `pack_context` and `pack_overview` over stdio. It has
-no runtime dependencies and runs locally. Add it to OpenCode with:
+`contextpack-mcp` exposes `pack_context`, `pack_overview` and `check_secrets`
+over stdio. It has no runtime dependencies and runs locally. Add it to OpenCode
+with:
 
 ~~~bash
 opencode mcp add contextpack --global -- npx -y -p contextpack-cli@latest contextpack-mcp
 opencode mcp list
 ~~~
 
+For clients that use an `mcpServers` JSON block (Cursor, Claude Desktop and
+similar), the equivalent server entry is:
+
+~~~json
+{
+  "mcpServers": {
+    "contextpack": {
+      "command": "npx",
+      "args": ["-y", "-p", "contextpack-cli@latest", "contextpack-mcp"]
+    }
+  }
+}
+~~~
+
 `pack_overview` lists candidate paths and token costs without file contents, so
 an agent can choose an `include` or `exclude` pattern before packing.
-`pack_context` returns the compact pack for a question. Both redact secrets by
-default and accept the same tuning options as `--auto`. Pass `facts` to
-`pack_context` when the answer must contain exact identifiers or strings.
+`pack_context` returns the compact pack for a question. `check_secrets` reports
+high-confidence secret locations (file, line, rule — never the secret value)
+before you pack or share a repository. All three are read-only, redact secrets
+by default where content is returned, and accept the same tuning options as
+`--auto`. Pass `facts` to `pack_context` when the answer must contain exact
+identifiers or strings.
 
 ---
 
