@@ -25,6 +25,7 @@ const PACK_PROPERTIES = {
   reserve: { type: 'number', description: 'Override tokens reserved for the answer.' },
   maxFileTokens: { type: 'number', description: 'Override the per-file cap.' },
   maxLines: { type: 'number', description: 'Override the line limit per file.' },
+  maxFiles: { type: 'number', description: 'Candidate file cap. Default 3000; raise for very large repos (check meta.candidatesCapped).' },
   focus: { type: 'array', items: { type: 'string' }, description: 'Globs that get top priority.' },
   include: { type: 'array', items: { type: 'string' }, description: 'Only consider matching files.' },
   exclude: { type: 'array', items: { type: 'string' }, description: 'Skip matching files.' },
@@ -67,6 +68,7 @@ export const TOOLS = [
         question: PACK_PROPERTIES.question,
         include: PACK_PROPERTIES.include,
         exclude: PACK_PROPERTIES.exclude,
+        maxFiles: PACK_PROPERTIES.maxFiles,
       },
       additionalProperties: false,
     },
@@ -83,6 +85,7 @@ export const TOOLS = [
         path: PACK_PROPERTIES.path,
         include: PACK_PROPERTIES.include,
         exclude: PACK_PROPERTIES.exclude,
+        maxFiles: PACK_PROPERTIES.maxFiles,
       },
       additionalProperties: false,
     },
@@ -102,7 +105,7 @@ function autoOptions(args) {
   };
   if (args.format) options.format = args.format;
   for (const key of [
-    'budget', 'reserve', 'maxFileTokens', 'maxLines', 'noOutline', 'focus',
+    'budget', 'reserve', 'maxFileTokens', 'maxLines', 'maxFiles', 'noOutline', 'focus',
     'include', 'exclude',
   ]) {
     if (args[key] !== undefined) options[key] = args[key];
@@ -128,6 +131,7 @@ function callTool(params, { root }) {
       task: args.question || '',
       include: args.include || [],
       exclude: args.exclude || [],
+      maxFiles: args.maxFiles,
       date: false,
     });
     const raw = ctx.meta.rawCandidateTokens || 0;
@@ -156,6 +160,7 @@ function callTool(params, { root }) {
       budget: 0,
       include: args.include || [],
       exclude: args.exclude || [],
+      maxFiles: args.maxFiles,
       useHistory: false,
       date: false,
     });
