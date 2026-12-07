@@ -124,3 +124,19 @@ test('runMcpServer handles newline-delimited messages', () => {
   assert.deepEqual(JSON.parse(written[0]), { jsonrpc: '2.0', id: 10, result: {} });
   assert.equal(JSON.parse(written[1]).error.code, -32700);
 });
+
+test('runMcpServer reports input errors on stderr without crashing', () => {
+  const input = new EventEmitter();
+  input.setEncoding = () => {};
+  const output = { write: () => {} };
+  const originalWrite = process.stderr.write.bind(process.stderr);
+  let reported = '';
+  process.stderr.write = (chunk) => { reported += chunk; return true; };
+  try {
+    runMcpServer({ input, output, root: process.cwd() });
+    input.emit('error', new Error('stdin exploded'));
+  } finally {
+    process.stderr.write = originalWrite;
+  }
+  assert.match(reported, /input error: stdin exploded/);
+});

@@ -235,6 +235,10 @@ export function runMcpServer({ input = process.stdin, output = process.stdout, r
   };
 
   input.setEncoding('utf8');
+  input.on('error', (err) => {
+    // Stdout is the JSON-RPC channel; diagnostics belong on stderr.
+    process.stderr.write(`contextpack-mcp: input error: ${err?.message || err}\n`);
+  });
   input.on('data', (chunk) => {
     buffer += chunk;
     let newline;
