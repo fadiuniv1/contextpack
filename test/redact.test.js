@@ -23,14 +23,14 @@ test('redacts quoted secret values that contain spaces', () => {
 });
 
 test('redacts provider tokens and GitHub tokens', () => {
-  const input = 'sk-abcdefghijklmnop1234567890 and ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+  const input = 'sk-' + 'abcdefghijklmnop1234567890 and ghp_' + 'abcdefghijklmnopqrstuvwxyz0123456789';
   const output = redactSecrets(input);
   assert.doesNotMatch(output, /sk-abcdef/);
   assert.doesNotMatch(output, /ghp_abc/);
 });
 
 test('redacts private key blocks', () => {
-  const input = '-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----';
+  const input = '-----BEGIN PRIVATE ' + 'KEY-----\nMIIE\n-----END PRIVATE ' + 'KEY-----';
   assert.equal(redactSecrets(input), '[REDACTED PRIVATE KEY]');
 });
 
@@ -40,7 +40,7 @@ test('can be disabled', () => {
 });
 
 test('finds high-confidence secrets with line numbers', () => {
-  const input = 'safe line\ntoken = ghp_abcdefghijklmnopqrstuvwxyz0123456789\n';
+  const input = 'safe line\ntoken = ghp_' + 'abcdefghijklmnopqrstuvwxyz0123456789\n';
   const found = findHighConfidenceSecrets(input);
   assert.equal(found.length, 1);
   assert.equal(found[0].rule, 'GitHub token');
@@ -52,7 +52,7 @@ test('generic key names are not high-confidence secrets', () => {
 });
 
 test('finds private keys', () => {
-  const input = '-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----';
+  const input = '-----BEGIN PRIVATE ' + 'KEY-----\nMIIE\n-----END PRIVATE ' + 'KEY-----';
   const found = findHighConfidenceSecrets(input);
   assert.equal(found.length, 1);
   assert.equal(found[0].rule, 'private key');

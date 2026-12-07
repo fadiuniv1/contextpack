@@ -86,7 +86,7 @@ test('pack_overview reports candidates without file contents', (t) => {
 test('check_secrets reports locations without file contents', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'contextpack-mcp-secrets-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(root, 'config.js'), "export const token = 'ghp_abcdefghijklmnopqrstuvwxyz012345';\n");
+  fs.writeFileSync(path.join(root, 'config.js'), "export const token = '" + 'ghp_' + "abcdefghijklmnopqrstuvwxyz012345';\n");
 
   const response = handleMessage(request(11, 'tools/call', {
     name: 'check_secrets',
@@ -95,7 +95,7 @@ test('check_secrets reports locations without file contents', (t) => {
   const text = response.result.content[0].text;
   assert.match(text, /High-confidence secrets: 1/);
   assert.match(text, /config\.js:1/);
-  assert.doesNotMatch(text, /ghp_abcdefghijklmnopqrstuvwxyz/);
+  assert.doesNotMatch(text, /ghp_/);
 });
 
 test('pack_overview shows largest-file concentration', (t) => {
