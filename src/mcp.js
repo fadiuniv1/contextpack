@@ -140,6 +140,9 @@ function callTool(params, { root }) {
     const lines = [
       `Root: ${ctx.meta.root}`,
       `Candidates: ${ctx.meta.candidates}`,
+      ...(ctx.meta.candidatesCapped
+        ? [`Warning: candidate cap reached (${ctx.meta.maxFiles} files); overview covers collected candidates only.`]
+        : []),
       `Estimated raw tokens if all candidate files are read directly: ${raw}`,
       `Largest 4 files cover ~${concentration}% of raw tokens`,
       '',
@@ -161,6 +164,9 @@ function callTool(params, { root }) {
       `Scanned candidate files: ${ctx.meta.candidates}`,
       `High-confidence secrets: ${ctx.secrets.length}`,
     ];
+    if (ctx.meta.candidatesCapped) {
+      lines.push(`Warning: candidate cap reached (${ctx.meta.maxFiles} files); files beyond the cap were not scanned.`);
+    }
     if (ctx.secrets.length === 0) {
       lines.push('None found. Secret redaction still applies when packing; review output before sharing.');
     } else {

@@ -82,7 +82,7 @@ function isBinary(buffer) {
 }
 
 /** Walk the tree and return candidate files as { rel, abs }. */
-export function collectFiles(root, options = {}) {
+export function collectFilesWithMeta(root, options = {}) {
   const {
     include = [],
     exclude = [],
@@ -164,7 +164,11 @@ export function collectFiles(root, options = {}) {
   }
 
   walk(absoluteRoot, '', []);
-  return found;
+  return { files: found, capped: found.length >= maxFiles };
+}
+
+export function collectFiles(root, options = {}) {
+  return collectFilesWithMeta(root, options).files;
 }
 
 function git(args, cwd) {
@@ -471,7 +475,8 @@ export function buildContext(root, options = {}) {
   const docsWanted = isDocQuestion(task);
   const historyScores = useHistory ? gitHistoryScores(root) : new Map();
   const changed = diff === undefined ? null : changedFiles(root, diff || 'HEAD');
-  let files = collectFiles(root, { include, exclude, respectGitignore, maxBytes, maxFiles });
+  const collected = collectFilesWithMeta(root, { include, exclude, respectGitignore, maxBytes, maxFiles });
+  let files = collected.files;
   if (changed) {
     files = files.filter((file) => changed.has(file.rel));
     if (files.length === 0) {
@@ -599,6 +604,8 @@ export function buildContext(root, options = {}) {
       rawSelectedTokens: selected.reduce((sum, item) => sum + estimateTokens(item.rawContent), 0),
       rawCandidateTokens: items.reduce((sum, item) => sum + estimateTokens(item.rawContent), 0),
       candidates: items.length,
+      candidatesCapped: collected.capped,
+      maxFiles,
       included: selected.length,
       outlined,
       omitted: skipped.length,
