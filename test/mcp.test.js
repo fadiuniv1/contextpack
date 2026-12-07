@@ -140,3 +140,23 @@ test('runMcpServer reports input errors on stderr without crashing', () => {
   }
   assert.match(reported, /input error: stdin exploded/);
 });
+
+test('maxFiles caps overview candidates and warns', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'contextpack-mcp-cap-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'a.js'), 'export const a = 1;\n');
+  fs.writeFileSync(path.join(root, 'b.js'), 'export const b = 2;\n');
+  fs.writeFileSync(path.join(root, 'c.js'), 'export const c = 3;\n');
+
+  const capped = handleMessage(request(13, 'tools/call', {
+    name: 'pack_overview',
+    arguments: { path: root, maxFiles: 2 },
+  }));
+  const text = capped.result.content[0].text;
+  assert.match(text, /candidate cap reached \(2 files\)/);
+
+  const tools = handleMessage(request(14, 'tools/list')).result.tools;
+  for (const tool of tools) {
+    assert.ok(tool.inputSchema.properties.maxFiles, `${tool.name} should expose maxFiles`);
+  }
+});
