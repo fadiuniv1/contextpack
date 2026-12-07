@@ -49,6 +49,22 @@ test('include, exclude and --no-gitignore options work', (t) => {
   assert.equal(collectFiles(tmp.dir, { respectGitignore: false }).length, 3);
 });
 
+test('buildContext reports when the candidate cap is reached', (t) => {
+  const tmp = tempDir();
+  t.after(tmp.cleanup);
+  tmp.write('a.js', 'const a = 1;\n');
+  tmp.write('b.js', 'const b = 2;\n');
+  tmp.write('c.js', 'const c = 3;\n');
+
+  const ctx = buildContext(tmp.dir, { budget: 0, maxFiles: 2, date: false });
+  assert.equal(ctx.meta.candidatesCapped, true);
+  assert.equal(ctx.meta.maxFiles, 2);
+  assert.match(formatMarkdown(ctx), /Candidate cap reached \(2 files\)/);
+
+  const full = buildContext(tmp.dir, { budget: 0, date: false });
+  assert.equal(full.meta.candidatesCapped, false);
+});
+
 test('buildContext prioritizes focused files and redacts secrets', (t) => {
   const tmp = tempDir();
   t.after(tmp.cleanup);

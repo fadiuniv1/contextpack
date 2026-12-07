@@ -22,6 +22,7 @@ export function formatMarkdown(ctx) {
       ? [`- Reserved: ~${formatCount(meta.reserved)} tokens for your question and the answer${meta.askTokens ? ` (includes ~${formatCount(meta.askTokens)} for your question)` : ''}`]
       : []),
     `- Files: ${meta.included} of ${meta.candidates}${meta.outlined ? ` (${meta.outlined} as outlines)` : ''}${meta.omitted ? ` (${meta.omitted} omitted: ${Object.entries(meta.omittedByReason || {}).map(([reason, count]) => `${count} ${reason}`).join(', ')})` : ''}`,
+    ...(meta.candidatesCapped ? [`- Candidate cap reached (${meta.maxFiles} files); results cover collected candidates only.`] : []),
     '',
     '> Token counts are local estimates. No code was uploaded. Review the output before sharing it.',
     '',
