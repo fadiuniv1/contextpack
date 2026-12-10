@@ -6,6 +6,10 @@ All notable changes to this project are documented here. This project follows
 
 ## [Unreleased]
 
+### Changed
+
+- Realcheck now runs 12 active contextpack/issuegap scenarios; removed optional ToolReplay scenario.
+
 ### Added
 
 - `--search <query>` CLI mode to rank relevant files/snippets before packing (no full context), with `--search-limit`.

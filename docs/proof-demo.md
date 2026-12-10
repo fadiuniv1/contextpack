@@ -31,7 +31,7 @@ cd contextpack
 # Unit/integration suite
 npm test
 
-# Real-work checks: 13 task-shaped scenarios across contextpack, issuegap, ToolReplay
+# Real-work checks: 12 task-shaped scenarios across contextpack, issuegap
 npm run realcheck
 ```
 
@@ -48,7 +48,7 @@ files:   3
 verdict: PASS
 ```
 
-Full `npm run realcheck`: **all 13 scenarios PASS**. Full `npm test`: see current test output; new `search`, `context_expand`, symbol-index, CLI, and MCP tests are included.
+Full `npm run realcheck`: **all 12 scenarios PASS**. Full `npm test`: see current test output; new `search`, `context_expand`, symbol-index, CLI, and MCP tests are included.
 
 ## Same shape as a user command
 
