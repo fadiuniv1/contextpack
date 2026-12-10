@@ -1,5 +1,7 @@
 import { autoPack } from './auto.js';
+import { expandContext } from './expand.js';
 import { buildContext } from './pack.js';
+import { searchContext } from './search.js';
 import { VERSION } from './version.js';
 
 const PROTOCOL_VERSION = '2025-06-18';
@@ -62,6 +64,47 @@ export const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'search_context',
+    description:
+      'Rank files and show the most relevant snippets for a question without packing a full context. ' +
+      'Use this when scope is unclear: search first, then call pack_context with include/focus/facts.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: PACK_PROPERTIES.path,
+        query: { type: 'string', description: 'What to look for (question, symbol, error, or keywords).' },
+        limit: { type: 'number', description: 'Max results to return. Default 10.' },
+        include: PACK_PROPERTIES.include,
+        exclude: PACK_PROPERTIES.exclude,
+        focus: PACK_PROPERTIES.focus,
+        noRedact: PACK_PROPERTIES.noRedact,
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'context_expand',
+    description:
+      'Return a specific repo-relative file range, or expand a named symbol to its definition range. ' +
+      'Use after search_context/pack_overview when you know the path/symbol/range. Secrets are redacted by default.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: PACK_PROPERTIES.path,
+        file: { type: 'string', description: 'Repo-relative file to read. Optional when symbol can find the file.' },
+        symbol: { type: 'string', description: 'Symbol name to locate (function/class/const/etc.).' },
+        startLine: { type: 'number', minimum: 1, description: '1-based first line.' },
+        endLine: { type: 'number', minimum: 1, description: '1-based last line (inclusive).' },
+        maxLines: { type: 'number', minimum: 1, description: 'Maximum lines to return. Default 120 (80 for symbol).' },
+        contextLines: { type: 'number', minimum: 0, description: 'Lines around symbol. Default 12.' },
+        include: PACK_PROPERTIES.include,
+        exclude: PACK_PROPERTIES.exclude,
+        noRedact: PACK_PROPERTIES.noRedact,
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 function error(id, code, message) {
@@ -115,6 +158,53 @@ function callTool(params, { root }) {
     return textResult(`${lines.join('\n')}\n`);
   }
 
+  if (params.name === 'search_context') {
+    const result = searchContext(target, {
+      query: args.query || args.question || '',
+      limit: args.limit,
+      include: args.include || [],
+      exclude: args.exclude || [],
+      focus: args.focus || [],
+      redact: !args.noRedact,
+    });
+    const lines = [
+      `Query: ${result.query}`,
+      `Candidates scanned: ${result.totalCandidates}`,
+      '',
+      ...result.results.map((r) => {
+        const head = `- ${r.path} (score ${r.score}, ~${r.tokens} tokens, lines ${r.startLine}-${r.endLine})`;
+        const snip = r.snippet ? `\n  ${r.snippet.split('\n').slice(0, 4).join('\n  ')}` : '';
+        return head + snip;
+      }),
+    ];
+    return textResult(`${lines.join('\n')}\n`);
+  }
+
+  if (params.name === 'context_expand') {
+    const result = expandContext(target, {
+      file: args.file || args.filePath || '',
+      symbol: args.symbol || '',
+      startLine: args.startLine,
+      endLine: args.endLine,
+      maxLines: args.maxLines,
+      contextLines: args.contextLines,
+      include: args.include || [],
+      exclude: args.exclude || [],
+      redact: !args.noRedact,
+    });
+    const header = [
+      `File: ${result.file}`,
+      `Range: ${result.startLine}-${result.endLine} / ${result.totalLines}`,
+      `Language: ${result.language}`,
+      ...(result.symbol ? [`Symbol: ${result.symbol}${result.symbolLine ? ` (defined line ${result.symbolLine})` : ''}`] : []),
+      `Truncated: ${result.truncated}`,
+      `Redacted: ${result.redacted}`,
+      '',
+    ];
+    const fence = result.text.includes('```') ? '~~~' : '```';
+    return textResult(`${header.join('\n')}${fence}${result.language}\n${result.text}\n${fence}\n`);
+  }
+
   return textResult(`Unknown tool: ${params.name}`, true);
 }
 
@@ -139,7 +229,9 @@ export function handleMessage(message, context = {}) {
           instructions:
             'Use pack_context with a question when several files are relevant or the scope is unknown. ' +
             'If you already know a single file, read it directly instead of packing. ' +
-            'Use pack_overview first when you do not know which paths matter.',
+            'Use search_context when scope is unclear to find relevant files/snippets, then pack_context with include/focus/facts. ' +
+            'Use context_expand to read a specific file range or symbol after search_context/pack_overview. ' +
+            'Use pack_overview when you need token costs by path.',
         };
         break;
       case 'ping':

@@ -45,9 +45,10 @@ contextpack . --include '<that file>' --max-file-tokens 0 --no-date
 
 ## Choose the right mode
 
-- **Unknown scope** — list candidates first, it is cheap:
+- **Unknown scope** — find relevant files first, it is cheap:
   ```bash
   contextpack . --list
+  contextpack . --search "why does refresh fail?" --search-limit 8
   ```
 - **Code review / PR** — pack only what changed:
   ```bash
@@ -73,8 +74,9 @@ unless the repository is known to be clean.
 ## MCP alternative
 
 MCP-capable clients can call `contextpack-mcp` instead of shell commands. It
-exposes `pack_context` (compact context for a question) and `pack_overview`
-(candidates and token costs only). Add the server with:
+exposes `pack_context` (compact context for a question), `pack_overview`
+(candidates and token costs only), `search_context` (rank relevant files/snippets),
+and `context_expand` (read a file range or symbol range). Add the server with:
 
 ```bash
 opencode mcp add contextpack --global -- npx -y -p contextpack-cli@latest contextpack-mcp
@@ -88,7 +90,7 @@ on the `contextpack` entry in `~/.config/opencode/opencode.json`.
 
 1. Use `--auto` with `--ask` only when several files are relevant or scope is unknown.
 2. Read a known single file directly; do not pack it.
-3. Use `--list` or `pack_overview` before guessing include/exclude patterns.
+3. Use `--list`, `--search`, `pack_overview`, or `search_context` before guessing include/exclude patterns; use `context_expand` for a known range/symbol.
 4. Never dump a whole repo into context when a scoped or diff pack answers it.
 5. If output is truncated or a file is outlined, say so and fetch that file specifically.
 6. If a pack says `+N vs raw`, narrow the pack or use a minimal format instead of claiming savings.

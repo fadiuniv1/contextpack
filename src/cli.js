@@ -7,6 +7,7 @@ import {
 } from './format.js';
 import { renderWithMetrics } from './metrics.js';
 import { buildContext, DEFAULT_BUDGET, DEFAULT_MAX_FILES, DEFAULT_MAX_LINES } from './pack.js';
+import { searchContext } from './search.js';
 import { VERSION } from './version.js';
 
 const PROFILES = { '8k': 8000, '32k': 32000, '128k': 128000, '200k': 200000 };
@@ -18,7 +19,7 @@ Usage:
 
 Options:
   -o, --out <file>       Write to a file instead of stdout
-  -c, --clipboard        Copy the output to the system clipboard
+  -c, --copy             Copy the output to the system clipboard (alias: --clipboard)
   -b, --budget <n>       Token budget, 0 = unlimited (default: ${DEFAULT_BUDGET})
       --reserve <n>      Tokens left for your question and the answer (default: 12%, max 4000)
       --no-reserve       Use the whole budget for files (not recommended)
@@ -34,6 +35,9 @@ Options:
       --diff [ref]       Only pack changed files; compares to HEAD by default
       --format <fmt>     markdown | plain | json (default: markdown)
       --list             List candidate files with token costs instead of packing
+      --search <text>    Rank files/snippets for a query (no packing). Use before packing when scope is unclear
+      --search-limit <n> Number of search results (default: 10)
+      --semantic         Opt-in semantic re-ranking for --search using an embedding provider
       --max-lines <n>    Truncate files above n lines (default: ${DEFAULT_MAX_LINES})
       --max-files <n>    Cap how many candidate files are packed (default: ${DEFAULT_MAX_FILES})
       --no-gitignore     Do not apply .gitignore rules
@@ -71,6 +75,9 @@ export function parseArgs(argv) {
     diff: undefined,
     format: 'markdown',
     list: false,
+    search: '',
+    searchLimit: 10,
+    semantic: false,
     maxLines: DEFAULT_MAX_LINES,
     maxFiles: DEFAULT_MAX_FILES,
     respectGitignore: true,
@@ -123,6 +130,7 @@ export function parseArgs(argv) {
         options.out = take();
         break;
       case '-c':
+      case '--copy':
       case '--clipboard':
         options.clipboard = true;
         break;
@@ -212,6 +220,15 @@ export function parseArgs(argv) {
       case '--list':
         options.list = true;
         break;
+      case '--search':
+        options.search = take();
+        break;
+      case '--search-limit':
+        options.searchLimit = number(take(), 'search-limit', { min: 1 });
+        break;
+      case '--semantic':
+        options.semantic = true;
+        break;
       case '--max-lines':
         options.maxLines = number(take(), 'max-lines', { min: 1 });
         mark('maxLines');
@@ -262,6 +279,32 @@ export function parseArgs(argv) {
 
 export { formatJson, formatList, formatMarkdown, formatPlain } from './format.js';
 export { formatCount } from './format.js';
+
+function formatSearch(result) {
+  const lines = [];
+  lines.push(`# Search: ${result.query}`);
+  lines.push('');
+  lines.push(`- Root: ${result.root}`);
+  lines.push(`- Candidates scanned: ${result.totalCandidates}`);
+  lines.push(`- Results: ${result.results.length}`);
+  lines.push('');
+  if (result.results.length === 0) {
+    lines.push('No matching files found. Try broader terms, or run with --max-files 0 / different --include.');
+    return lines.join('\n') + '\n';
+  }
+  for (const r of result.results) {
+    lines.push(`## ${r.path}`);
+    lines.push(`- score: ${r.score} | ~${r.tokens} tokens | ${r.lines} lines | ${r.kind} | match lines ${r.startLine}-${r.endLine}`);
+    if (r.snippet) {
+      lines.push('');
+      lines.push('```');
+      lines.push(r.snippet);
+      lines.push('```');
+    }
+    lines.push('');
+  }
+  return lines.join('\n');
+}
 
 function renderContext(ctx, options) {
   if (options.list) return formatList(ctx);
@@ -330,6 +373,44 @@ function packFromOptions(options) {
   };
 }
 
+export async function mainAsync(argv) {
+  if (!argv.includes('--semantic')) return main(argv);
+
+  let options;
+  try {
+    options = parseArgs(argv);
+  } catch (error) {
+    process.stderr.write(`contextpack: ${error.message}\n\n${HELP}`);
+    return 2;
+  }
+  if (options.help) { process.stdout.write(HELP); return 0; }
+  if (options.version) { process.stdout.write(`${VERSION}\n`); return 0; }
+
+  try {
+    if (!options.search) throw new UsageError('--semantic requires --search <text>.');
+    const { searchContextSemantic } = await import('./semantic-search.js');
+    const result = await searchContextSemantic(options.path, {
+      query: options.search,
+      limit: options.searchLimit,
+      include: options.include,
+      exclude: options.exclude,
+      focus: options.focus,
+      useGitignore: options.respectGitignore,
+      useHistory: options.history,
+      maxFiles: options.maxFiles,
+      redact: options.redact,
+    });
+    const out = options.format === 'json' ? JSON.stringify(result, null, 2) : formatSearch(result);
+    if (options.out) fs.writeFileSync(options.out, out + (options.format === 'json' ? '\n' : ''), 'utf8');
+    else if (options.clipboard) { copyToClipboard(out); process.stdout.write(`Copied to clipboard — ${result.results.length} search results\n`); }
+    else process.stdout.write(out + (out.endsWith('\n') ? '' : '\n'));
+    return 0;
+  } catch (error) {
+    process.stderr.write(`contextpack: ${error.message}\n`);
+    return 1;
+  }
+}
+
 export function main(argv) {
   let options;
   try {
@@ -349,6 +430,31 @@ export function main(argv) {
   }
 
   try {
+    if (options.search && options.semantic) {
+      process.stderr.write('contextpack: --semantic requires async CLI entry (mainAsync); the CLI binary supports it.\n');
+      return 2;
+    }
+    if (options.search) {
+      const result = searchContext(options.path, {
+        query: options.search,
+        limit: options.searchLimit,
+        include: options.include,
+        exclude: options.exclude,
+        focus: options.focus,
+        useGitignore: options.respectGitignore,
+        useHistory: options.history,
+        maxFiles: options.maxFiles,
+        redact: options.redact,
+      });
+      const out = options.format === 'json'
+        ? JSON.stringify(result, null, 2)
+        : formatSearch(result);
+      if (options.out) fs.writeFileSync(options.out, out + (options.format === 'json' ? '\n' : ''), 'utf8');
+      else if (options.clipboard) { copyToClipboard(out); process.stdout.write(`Copied to clipboard — ${result.results.length} search results\n`); }
+      else process.stdout.write(out + (out.endsWith('\n') ? '' : '\n'));
+      return 0;
+    }
+
     const { ctx, text } = packFromOptions(options);
 
     if (options.strictRedact && ctx.secrets.length > 0) {

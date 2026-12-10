@@ -1,4 +1,4 @@
 #!/usr/bin/env node
-import { main } from '../src/cli.js';
+import { mainAsync } from '../src/cli.js';
 
-process.exitCode = main(process.argv.slice(2));
+process.exitCode = await mainAsync(process.argv.slice(2));

@@ -2,7 +2,7 @@
 
 # contextpack
 
-**Pack a repository into a token-budgeted Markdown file you can paste into any LLM or coding agent.**
+**Zero-dependency, local-first context compiler for coding agents. Pack the smallest useful repo context for a task — with token headroom, secret redaction, and proof that critical facts survived.**
 
 [![npm](https://img.shields.io/npm/v/contextpack-cli?style=for-the-badge)](https://www.npmjs.com/package/contextpack-cli)
 [![npm downloads](https://img.shields.io/npm/dm/contextpack-cli?style=for-the-badge)](https://www.npmjs.com/package/contextpack-cli)
@@ -14,7 +14,7 @@
 
 No API keys. No uploads. No runtime dependencies. One command.
 
-Filling a context window to the last token produces a prompt the model cannot answer. contextpack reserves headroom, caps oversized files, and shows their structure instead of silently dropping them.
+Filling a context window to the last token produces a prompt the model cannot answer. contextpack reserves headroom, caps oversized files, shows their structure instead of silently dropping them, and can guarantee exact facts are still present.
 
 ---
 
@@ -30,6 +30,7 @@ Filling a context window to the last token produces a prompt the model cannot an
 - [How files are selected](#how-files-are-selected)
 - [Recipes](#recipes)
 - [Showcase: five CLI scenes](docs/showcase.md)
+- [Proof demo](docs/proof-demo.md)
 - [Use it as a library](#use-it-as-a-library)
 - [Privacy and secrets](#privacy-and-secrets)
 - [Troubleshooting](#troubleshooting)
@@ -48,6 +49,12 @@ Pasting a repository into an LLM by hand means:
 - redoing all of it every time the code changes.
 
 contextpack does that work locally. It walks the tree, respects .gitignore, ranks files by usefulness, redacts common secrets, reserves space for your question and the answer, and emits one Markdown document sized to your token budget.
+
+### When to use contextpack (and when not to)
+
+**Use it when** you need a paste-ready or MCP-ready context pack for a specific question, diff, or review — fast, offline, and auditable. It is built for “smallest useful context”, not “dump the whole repo”.
+
+**Don’t use it when** you already know the one file to read (just read it), when you need whole-repo semantic indexing across many sessions (use an index/search MCP engine), or when you need tokenizer-perfect whole-repo dumps in many formats (use a full packer like repomix).
 
 ---
 
@@ -149,7 +156,7 @@ npx contextpack-cli . --budget 0 -o context.md
 
 Presets are 8k, 32k, 128k and 200k. The default is 8000. Files are added until the usable budget is full; low-priority files are dropped or outlined rather than truncating your important ones mid-function. One file is always included even if it alone exceeds the budget, so you never get an empty result.
 
-Token counts are **local estimates** from a character and punctuation heuristic, roughly plus or minus 15 percent versus a real tokenizer. They never call an API.
+Token counts are **local estimates** from a character and punctuation heuristic, roughly plus or minus 15 percent versus a real tokenizer. They never call an API. Library users can call `setTokenizer` (`contextpack-cli/tokens`) to inject an optional synchronous exact-tokenizer adapter; no runtime dependency is added.
 
 ### Step 6: Tell it what matters
 
@@ -318,6 +325,40 @@ const { ctx, plan } = autoPack('.', { question: 'Why does refresh fail?' });
 console.log(plan.budget, ctx.meta.usedTokens);
 ~~~
 
+### Optional semantic re-ranking (opt-in)
+
+`--search ... --semantic` re-ranks the best keyword candidates with embeddings. **The default remains deterministic, local, zero-dep keyword ranking; no network calls happen unless you opt in.** Semantic mode re-ranks existing candidates; it does not replace keyword candidate generation.
+
+Configuration for an OpenAI-compatible embeddings endpoint (never logged):
+
+~~~bash
+CONTEXTPACK_EMBEDDING_API_KEY=... \
+CONTEXTPACK_EMBEDDING_BASE_URL=https://api.openai.com/v1 \
+CONTEXTPACK_EMBEDDING_MODEL=text-embedding-3-small \
+npx contextpack-cli . --search "auth token refresh" --semantic
+~~~
+
+Local-first example with an Ollama-compatible endpoint (no API key):
+
+~~~bash
+CONTEXTPACK_EMBEDDING_BASE_URL=http://localhost:11434/v1 \
+CONTEXTPACK_EMBEDDING_MODEL=nomic-embed-text \
+npx contextpack-cli . --search "auth token refresh" --semantic
+~~~
+
+`OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_EMBEDDING_MODEL`, `CONTEXTPACK_EMBEDDING_API_KEY`, `CONTEXTPACK_EMBEDDING_BASE_URL`, and `CONTEXTPACK_EMBEDDING_MODEL` are supported. What is sent to your configured provider: the search query and secret-redacted snippets. Contextpack itself uploads nothing unless you choose this mode with an external endpoint.
+
+Library users can inject any provider without adding a dependency:
+
+~~~js
+import { searchContextSemantic } from 'contextpack-cli/semantic-search';
+
+const result = await searchContextSemantic('.', {
+  query: 'auth token refresh',
+  embed: async (texts) => myEmbeddingProvider(texts), // returns number[][]
+});
+~~~
+
 ### Skill
 
 A ready-made skill is shipped at `skills/contextpack/SKILL.md`. Install it by
@@ -335,10 +376,11 @@ opencode mcp add contextpack --global -- npx -y -p contextpack-cli@latest contex
 opencode mcp list
 ~~~
 
-`pack_overview` lists candidate paths and token costs without file contents, so
-an agent can choose an `include` or `exclude` pattern before packing.
-`pack_context` returns the compact pack for a question. Both redact secrets by
-default and accept the same tuning options as `--auto`. Pass `facts` to
+`search_context` ranks files and shows the most relevant snippets for a query (no full pack) — use it when scope is unclear, then pass `include`/`focus`/`facts` to `pack_context`.
+`context_expand` returns a specific repo-relative file range, or expands a named symbol (function/class/const/etc.) to its definition range. Use after `search_context`/`pack_overview` when you know the path, symbol, or line range. It rejects files outside the repo root and redacts secrets by default.
+`pack_overview` lists candidate paths and token costs without file contents.
+`pack_context` returns the compact pack for a question. All tools redact secrets by
+default; `pack_context` accepts the same tuning options as `--auto`. Pass `facts` to
 `pack_context` when the answer must contain exact identifiers or strings.
 
 ---
@@ -443,6 +485,7 @@ skip message instead of pretending it ran.
 | --- | --- |
 | path (positional) | Directory to pack. Defaults to the current directory. |
 | -o, --out FILE | Write to a file instead of stdout. |
+| -c, --copy | Copy output to the system clipboard (alias: `--clipboard`). |
 | -b, --budget N | Token budget. 0 means unlimited. Default 8000. |
 | --reserve N | Tokens left for the question and answer. Default 12%, max 4000. |
 | --no-reserve | Use the whole budget for files (not recommended). |
@@ -458,11 +501,15 @@ skip message instead of pretending it ran.
 | --diff [REF] | Pack only changed files. Defaults to HEAD. Accepts --diff=REF. |
 | --format FMT | markdown, plain or json. Default markdown. |
 | --list | List candidates with token costs and status instead of packing. |
+| --search TEXT | Rank files/snippets for a query (no packing). Useful when scope is unclear before packing. |
+| --search-limit N | Number of search results. Default 10. |
+| --semantic | Opt-in semantic re-ranking for `--search` using an embedding provider. Default remains deterministic local keyword ranking. |
 | --max-lines N | Truncate files longer than N lines. Default 2000. |
 | --max-files N | Cap how many candidate files are considered. Default 3000. |
 | --no-gitignore | Ignore .gitignore and .ignore rules. |
 | --no-history | Do not boost files with recent Git activity. |
 | --no-redact | Disable secret redaction. |
+| --strict-redact | Fail (exit code 3) if a likely high-confidence secret would be emitted. |
 | --no-date | Omit the timestamp for reproducible output. |
 | --auto | Choose the smallest useful pack for --ask/--task (default ceiling 4000 tokens). |
 | -v, --version | Print the version. |
@@ -514,6 +561,9 @@ npx contextpack-cli . --max-file-tokens 0 --no-reserve -o context.md
 # See what would be included before committing
 npx contextpack-cli . --list
 
+# Find the most relevant files for a question before packing
+npx contextpack-cli . --search "why does token refresh fail?" --search-limit 8
+
 # Machine-readable output with omission reasons
 npx contextpack-cli . --format json -o context.json
 
@@ -558,23 +608,34 @@ npx contextpack-cli . --max-files 200 -o context.md
 
 ## How it compares
 
-repomix is the mature general-purpose tool: exact tokenizer counts, compression, MCP, remote repos and many output styles. Use it when you want the whole repository.
+The space has split into three approaches. Pick the one that matches the job:
 
-contextpack is deliberately narrower:
+| Approach | Good when | Tradeoff | Examples |
+| --- | --- | --- | --- |
+| **Full-repo packer** | you want the whole repo in one file, many formats, exact tokenizers | easy to overfill context; whole-repo dumps can hide the answer | repomix, gitingest, code2prompt |
+| **Index/search MCP engine** | an agent needs to search a large codebase across many sessions | needs indexing/runtime/service; more moving parts | code-context-engine, aoci-code, TokToken |
+| **Task-scoped context compiler (contextpack)** | you need the smallest useful pack for a question/diff, with guarantees | local heuristic ranking (no semantic index by default); estimates, not tokenizer-exact | contextpack |
+
+### contextpack vs repomix (closest “packer” alternative)
+
+repomix is the mature general-purpose packer (29k★): exact tokenizer counts, compression, remote repos, many output styles, MCP. Use it when you want the whole repository.
+
+contextpack is deliberately narrower and optimized for task prompts:
 
 | | contextpack | repomix |
 | --- | --- | --- |
-| Runtime dependencies | none | several |
+| Runtime dependencies | **none** (Node 18+) | several |
+| Primary goal | smallest useful task context | whole-repo AI-friendly pack |
 | Reserves output headroom | yes, configurable | no |
-| Fits output to a token budget | yes, omits or outlines low-priority files | guard only, fails if over budget |
-| Only changed files | yes, --diff | adds diffs to the full tree |
-| File relevance ranking | yes, plus task keywords | sorts by git change frequency |
+| Fits output to a token budget | yes, omits/outlines low-priority files | guard only, fails if over budget |
+| Task/question ranking | yes (`--task`, `--ask`, `--auto`) | git change frequency / config |
+| Fact/coverage guarantee | yes (`--fact`, fact coverage, unresolved facts) | no |
+| Secret redaction / strict mode | yes (`--strict-redact`) | security checks |
+| Only changed files | yes, `--diff` | adds diffs to the full tree |
 | Structural outlines | yes, dependency-free | compression available |
-| Exact tokenizer counts | no, local estimate | yes, tiktoken |
-| Output styles | Markdown, plain, JSON | XML, Markdown, JSON, plain and more |
-| Setup | npx contextpack-cli . | npx repomix |
-
-gitingest and code2prompt are also good options if you prefer their ecosystems or templating.
+| Exact tokenizer counts | not by default; optional `setTokenizer` adapter; named baselines | yes, tiktoken |
+| No-regression guard | yes (auto mode won’t grow past oracle+question) | no |
+| Setup | `npx contextpack-cli .` | `npx repomix` |
 
 ---
 
@@ -584,11 +645,15 @@ gitingest and code2prompt are also good options if you prefer their ecosystems o
 - [x] Deterministic generation mode
 - [x] .ignore file support
 - [x] Task-aware ranking and outlines
-- [ ] Exact local tokenizer adapters
 - [x] Git-aware relevance scoring from commit history
 - [x] Clipboard output
 - [x] `--auto` compact packs, an agent skill and an MCP server
 - [x] Candidate file cap (`--max-files`)
+- [x] Fact coverage / no-regression guard / real-work checks
+- [x] Local `search` + `context_expand` drill-down + MCP `search_context` / `context_expand` (zero runtime deps)
+- [x] Local symbol index (Node `node:sqlite` when available; memory fallback)
+- [x] Optional semantic rerank provider (deterministic default remains; pluggable embeddings + OpenAI-compatible env)
+- [x] Exact local tokenizer adapters (optional `setTokenizer`, no default runtime deps)
 
 Ideas and pull requests are welcome. Open an issue first for anything large.
 

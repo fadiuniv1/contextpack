@@ -22,15 +22,18 @@ test('initialize advertises the tool capability', () => {
   assert.equal(response.result.serverInfo.version, SERVER_INFO.version);
 });
 
-test('tools/list exposes pack_context and pack_overview with schemas', () => {
+test('tools/list exposes pack_context, pack_overview, search_context, and context_expand with schemas', () => {
   const response = handleMessage(request(2, 'tools/list'));
   const names = response.result.tools.map((tool) => tool.name);
-  assert.deepEqual(names, ['pack_context', 'pack_overview']);
+  assert.deepEqual(names, ['pack_context', 'pack_overview', 'search_context', 'context_expand']);
   for (const tool of response.result.tools) {
     assert.equal(tool.inputSchema.type, 'object');
     assert.ok(tool.description.length > 20);
   }
   assert.deepEqual(TOOLS[0].inputSchema.properties.format.enum, ['markdown', 'plain', 'json']);
+  assert.equal(TOOLS[2].inputSchema.properties.query.type, 'string');
+  assert.equal(TOOLS[3].inputSchema.properties.file.type, 'string');
+  assert.equal(TOOLS[3].inputSchema.properties.symbol.type, 'string');
 });
 
 test('ping works and notifications get no response', () => {
@@ -78,6 +81,22 @@ test('pack_overview reports candidates without file contents', (t) => {
   assert.match(text, /Candidates: 2/);
   assert.match(text, /one\.js/);
   assert.doesNotMatch(text, /export const one/);
+});
+
+test('context_expand returns a specific file range', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'contextpack-mcp-expand-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'a.js'), 'one\ntwo\nthree\nfour\n');
+
+  const response = handleMessage(request(11, 'tools/call', {
+    name: 'context_expand',
+    arguments: { path: root, file: 'a.js', startLine: 2, endLine: 3 },
+  }));
+  const text = response.result.content[0].text;
+  assert.match(text, /File: a\.js/);
+  assert.match(text, /Range: 2-3/);
+  assert.match(text, /two\nthree/);
+  assert.doesNotMatch(text, /\none\n/);
 });
 
 test('runMcpServer handles newline-delimited messages', () => {
