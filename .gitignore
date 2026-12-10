@@ -11,3 +11,24 @@ context-*.md
 review.md
 strict.md
 *.tgz
+
+# Local credentials and secret material
+.env
+.env.*
+!.env.example
+!.env.sample
+.npmrc
+.pypirc
+.git-credentials
+.netrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.kdbx
+*.keystore
+*.jks
+
+# Generated local output
+*.tmp
+*.out

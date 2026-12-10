@@ -3,7 +3,7 @@
  * safety net, not a guarantee: review the output before sharing it.
  */
 
-const KEY_VALUE = /\b((?:api[_-]?key|apikey|secret|token|password|passwd|private[_-]?key|access[_-]?key|client[_-]?secret)\s*["']?\s*[:=]\s*)("[^"\n]*"|'[^'\n]*'|`[^`\n]*`|[^\s"'`,;#]+)/gi;
+const KEY_VALUE = /(?<!id[-_]?)\b((?:api[_-]?key|apikey|secret|token|password|passwd|private[_-]?key|access[_-]?key|client[_-]?secret)\s*["']?\s*[:=]\s*)("[^"\n]*"|'[^'\n]*'|`[^`\n]*`|[^\s"'`,;#]+)/gi;
 const PROVIDER_KEYS = /\b(?:sk-(?:proj-)?|rk-|pk_live_|sk_live_|xox[baprs]-|AIza)[A-Za-z0-9_-]{12,}\b/g;
 const GITHUB_TOKEN = /\b(?:ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]{20,}\b/g;
 const AWS_KEY = /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g;
