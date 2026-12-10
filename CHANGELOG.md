@@ -197,3 +197,4 @@ All notable changes to this project are documented here. This project follows
 - Markdown, plain text and JSON output formats.
 - Secret redaction for common key formats and private key blocks.
 - Zero runtime dependencies and a Node.js test suite.
+- Secret redaction no longer scrubs GitHub OIDC `id-token` permissions.
