@@ -19,14 +19,18 @@ function attempt(spawn, command, args, input) {
  */
 export function copyToClipboard(text, { platform = process.platform, spawn = defaultSpawn } = {}) {
   if (platform === 'win32') {
-    if (attempt(spawn, 'powershell', ['-NoProfile', '-Command', '$input | Set-Clipboard'], text)) {
+    if (
+      attempt(spawn, 'powershell', ['-NoProfile', '-Command', '$input | Set-Clipboard'], text)
+      || attempt(spawn, 'clip', [], text)
+    ) {
       return true;
     }
-    return attempt(spawn, 'clip', [], text);
+    throw new Error('Clipboard copy failed. Install PowerShell or ensure clip.exe is available.');
   }
 
   if (platform === 'darwin') {
-    return attempt(spawn, 'pbcopy', [], text);
+    if (attempt(spawn, 'pbcopy', [], text)) return true;
+    throw new Error('Clipboard copy failed. pbcopy was not available or returned an error.');
   }
 
   if (

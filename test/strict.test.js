@@ -8,7 +8,7 @@ import { main } from '../src/cli.js';
 
 test('strict redaction exits 3 and reports only locations', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'contextpack-strict-'));
-  const secret = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+  const secret = 'ghp_' + 'abcdefghijklmnopqrstuvwxyz0123456789';
   fs.writeFileSync(
     path.join(root, 'config.js'),
     `const first = 1;\nconst token = "${secret}";\n`,

@@ -27,14 +27,23 @@ const PACK_PROPERTIES = {
   reserve: { type: 'number', description: 'Override tokens reserved for the answer.' },
   maxFileTokens: { type: 'number', description: 'Override the per-file cap.' },
   maxLines: { type: 'number', description: 'Override the line limit per file.' },
+  maxFiles: { type: 'number', description: 'Candidate file cap. Default 3000; raise for very large repos (check meta.candidatesCapped).' },
   focus: { type: 'array', items: { type: 'string' }, description: 'Globs that get top priority.' },
   include: { type: 'array', items: { type: 'string' }, description: 'Only consider matching files.' },
   exclude: { type: 'array', items: { type: 'string' }, description: 'Skip matching files.' },
 };
 
+export const READ_ONLY_ANNOTATIONS = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
 export const TOOLS = [
   {
     name: 'pack_context',
+    annotations: { ...READ_ONLY_ANNOTATIONS },
     description:
       'Pack a repository into the smallest useful context for a question. Ranks files by relevance, ' +
       'outlines oversized files and redacts secrets by default. Use for multiple or unknown files; ' +
@@ -50,6 +59,7 @@ export const TOOLS = [
   },
   {
     name: 'pack_overview',
+    annotations: { ...READ_ONLY_ANNOTATIONS },
     description:
       'List candidate files and estimated token costs without packing their contents. ' +
       'Use this first when you need to decide which paths to include or exclude.',
@@ -60,6 +70,24 @@ export const TOOLS = [
         question: PACK_PROPERTIES.question,
         include: PACK_PROPERTIES.include,
         exclude: PACK_PROPERTIES.exclude,
+        maxFiles: PACK_PROPERTIES.maxFiles,
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'check_secrets',
+    annotations: { ...READ_ONLY_ANNOTATIONS },
+    description:
+      'Scan candidate files for high-confidence secrets (provider keys, GitHub/AWS tokens, JWTs, private keys) ' +
+      'without returning file contents. Use before packing or sharing a repository to see what redaction would catch.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: PACK_PROPERTIES.path,
+        include: PACK_PROPERTIES.include,
+        exclude: PACK_PROPERTIES.exclude,
+        maxFiles: PACK_PROPERTIES.maxFiles,
       },
       additionalProperties: false,
     },
@@ -78,10 +106,12 @@ export const TOOLS = [
         include: PACK_PROPERTIES.include,
         exclude: PACK_PROPERTIES.exclude,
         focus: PACK_PROPERTIES.focus,
+        maxFiles: PACK_PROPERTIES.maxFiles,
         noRedact: PACK_PROPERTIES.noRedact,
       },
       additionalProperties: false,
     },
+    annotations: { ...READ_ONLY_ANNOTATIONS },
   },
   {
     name: 'context_expand',
@@ -100,10 +130,12 @@ export const TOOLS = [
         contextLines: { type: 'number', minimum: 0, description: 'Lines around symbol. Default 12.' },
         include: PACK_PROPERTIES.include,
         exclude: PACK_PROPERTIES.exclude,
+        maxFiles: PACK_PROPERTIES.maxFiles,
         noRedact: PACK_PROPERTIES.noRedact,
       },
       additionalProperties: false,
     },
+    annotations: { ...READ_ONLY_ANNOTATIONS },
   },
 ];
 
@@ -120,7 +152,7 @@ function autoOptions(args) {
   };
   if (args.format) options.format = args.format;
   for (const key of [
-    'budget', 'reserve', 'maxFileTokens', 'maxLines', 'noOutline', 'focus',
+    'budget', 'reserve', 'maxFileTokens', 'maxLines', 'maxFiles', 'noOutline', 'focus',
     'include', 'exclude',
   ]) {
     if (args[key] !== undefined) options[key] = args[key];
@@ -146,15 +178,53 @@ function callTool(params, { root }) {
       task: args.question || '',
       include: args.include || [],
       exclude: args.exclude || [],
+      maxFiles: args.maxFiles,
+      date: false,
+    });
+    const raw = ctx.meta.rawCandidateTokens || 0;
+    const topTokens = ctx.files
+      .map((file) => file.tokens || 0)
+      .sort((a, b) => b - a)
+      .slice(0, 4)
+      .reduce((sum, n) => sum + n, 0);
+    const concentration = raw > 0 ? Math.round((topTokens / raw) * 100) : 0;
+    const lines = [
+      `Root: ${ctx.meta.root}`,
+      `Candidates: ${ctx.meta.candidates}`,
+      ...(ctx.meta.candidatesCapped
+        ? [`Warning: candidate cap reached (${ctx.meta.maxFiles} files); overview covers collected candidates only.`]
+        : []),
+      `Estimated raw tokens if all candidate files are read directly: ${raw}`,
+      `Largest 4 files cover ~${concentration}% of raw tokens`,
+      '',
+      ...ctx.files.map((file) => `- ${file.rel} — ~${file.tokens} tokens`),
+    ];
+    return textResult(`${lines.join('\n')}\n`);
+  }
+
+  if (params.name === 'check_secrets') {
+    const ctx = buildContext(target, {
+      budget: 0,
+      include: args.include || [],
+      exclude: args.exclude || [],
+      maxFiles: args.maxFiles,
+      useHistory: false,
       date: false,
     });
     const lines = [
       `Root: ${ctx.meta.root}`,
-      `Candidates: ${ctx.meta.candidates}`,
-      `Estimated raw tokens if all candidate files are read directly: ${ctx.meta.rawCandidateTokens}`,
-      '',
-      ...ctx.files.map((file) => `- ${file.rel} — ~${file.tokens} tokens`),
+      `Scanned candidate files: ${ctx.meta.candidates}`,
+      `High-confidence secrets: ${ctx.secrets.length}`,
     ];
+    if (ctx.meta.candidatesCapped) {
+      lines.push(`Warning: candidate cap reached (${ctx.meta.maxFiles} files); files beyond the cap were not scanned.`);
+    }
+    if (ctx.secrets.length === 0) {
+      lines.push('None found. Secret redaction still applies when packing; review output before sharing.');
+    } else {
+      lines.push('', ...ctx.secrets.map((s) => `- ${s.path}:${s.line} (${s.rule})`));
+      lines.push('', 'These locations are redacted by default when packing. Remove or rotate the values if they are real.');
+    }
     return textResult(`${lines.join('\n')}\n`);
   }
 
@@ -165,6 +235,7 @@ function callTool(params, { root }) {
       include: args.include || [],
       exclude: args.exclude || [],
       focus: args.focus || [],
+      maxFiles: args.maxFiles,
       redact: !args.noRedact,
     });
     const lines = [
@@ -190,6 +261,7 @@ function callTool(params, { root }) {
       contextLines: args.contextLines,
       include: args.include || [],
       exclude: args.exclude || [],
+      maxFiles: args.maxFiles,
       redact: !args.noRedact,
     });
     const header = [
@@ -231,7 +303,8 @@ export function handleMessage(message, context = {}) {
             'If you already know a single file, read it directly instead of packing. ' +
             'Use search_context when scope is unclear to find relevant files/snippets, then pack_context with include/focus/facts. ' +
             'Use context_expand to read a specific file range or symbol after search_context/pack_overview. ' +
-            'Use pack_overview when you need token costs by path.',
+            'Use pack_overview when you need token costs by path. ' +
+            'Use check_secrets before packing or sharing a repository that may contain tokens.',
         };
         break;
       case 'ping':
@@ -271,6 +344,10 @@ export function runMcpServer({ input = process.stdin, output = process.stdout, r
   };
 
   input.setEncoding('utf8');
+  input.on('error', (err) => {
+    // Stdout is the JSON-RPC channel; diagnostics belong on stderr.
+    process.stderr.write(`contextpack-mcp: input error: ${err?.message || err}\n`);
+  });
   input.on('data', (chunk) => {
     buffer += chunk;
     let newline;

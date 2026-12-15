@@ -22,18 +22,22 @@ test('initialize advertises the tool capability', () => {
   assert.equal(response.result.serverInfo.version, SERVER_INFO.version);
 });
 
-test('tools/list exposes pack_context, pack_overview, search_context, and context_expand with schemas', () => {
+test('tools/list exposes pack_context, pack_overview, check_secrets, search_context and context_expand with schemas', () => {
   const response = handleMessage(request(2, 'tools/list'));
   const names = response.result.tools.map((tool) => tool.name);
-  assert.deepEqual(names, ['pack_context', 'pack_overview', 'search_context', 'context_expand']);
+  assert.deepEqual(names, ['pack_context', 'pack_overview', 'check_secrets', 'search_context', 'context_expand']);
   for (const tool of response.result.tools) {
     assert.equal(tool.inputSchema.type, 'object');
     assert.ok(tool.description.length > 20);
+    assert.equal(tool.annotations.readOnlyHint, true);
+    assert.equal(tool.annotations.destructiveHint, false);
+    assert.equal(tool.annotations.openWorldHint, false);
   }
   assert.deepEqual(TOOLS[0].inputSchema.properties.format.enum, ['markdown', 'plain', 'json']);
-  assert.equal(TOOLS[2].inputSchema.properties.query.type, 'string');
-  assert.equal(TOOLS[3].inputSchema.properties.file.type, 'string');
-  assert.equal(TOOLS[3].inputSchema.properties.symbol.type, 'string');
+  assert.equal(TOOLS[2].inputSchema.properties.path.type, 'string');
+  assert.equal(TOOLS[3].inputSchema.properties.query.type, 'string');
+  assert.equal(TOOLS[4].inputSchema.properties.file.type, 'string');
+  assert.equal(TOOLS[4].inputSchema.properties.symbol.type, 'string');
 });
 
 test('ping works and notifications get no response', () => {
@@ -99,6 +103,33 @@ test('context_expand returns a specific file range', (t) => {
   assert.doesNotMatch(text, /\none\n/);
 });
 
+test('check_secrets reports locations without file contents', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'contextpack-mcp-secrets-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'config.js'), "export const token = '" + 'ghp_' + "abcdefghijklmnopqrstuvwxyz012345';\n");
+
+  const response = handleMessage(request(11, 'tools/call', {
+    name: 'check_secrets',
+    arguments: { path: root },
+  }));
+  const text = response.result.content[0].text;
+  assert.match(text, /High-confidence secrets: 1/);
+  assert.match(text, /config\.js:1/);
+  assert.doesNotMatch(text, /ghp_/);
+});
+
+test('pack_overview shows largest-file concentration', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'contextpack-mcp-conc-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'one.js'), 'export const one = 1;\n');
+
+  const response = handleMessage(request(12, 'tools/call', {
+    name: 'pack_overview',
+    arguments: { path: root },
+  }));
+  assert.match(response.result.content[0].text, /Largest 4 files cover ~\d+% of raw tokens/);
+});
+
 test('runMcpServer handles newline-delimited messages', () => {
   const input = new EventEmitter();
   input.setEncoding = () => {};
@@ -112,4 +143,40 @@ test('runMcpServer handles newline-delimited messages', () => {
   assert.equal(written.length, 2);
   assert.deepEqual(JSON.parse(written[0]), { jsonrpc: '2.0', id: 10, result: {} });
   assert.equal(JSON.parse(written[1]).error.code, -32700);
+});
+
+test('runMcpServer reports input errors on stderr without crashing', () => {
+  const input = new EventEmitter();
+  input.setEncoding = () => {};
+  const output = { write: () => {} };
+  const originalWrite = process.stderr.write.bind(process.stderr);
+  let reported = '';
+  process.stderr.write = (chunk) => { reported += chunk; return true; };
+  try {
+    runMcpServer({ input, output, root: process.cwd() });
+    input.emit('error', new Error('stdin exploded'));
+  } finally {
+    process.stderr.write = originalWrite;
+  }
+  assert.match(reported, /input error: stdin exploded/);
+});
+
+test('maxFiles caps overview candidates and warns', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'contextpack-mcp-cap-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'a.js'), 'export const a = 1;\n');
+  fs.writeFileSync(path.join(root, 'b.js'), 'export const b = 2;\n');
+  fs.writeFileSync(path.join(root, 'c.js'), 'export const c = 3;\n');
+
+  const capped = handleMessage(request(13, 'tools/call', {
+    name: 'pack_overview',
+    arguments: { path: root, maxFiles: 2 },
+  }));
+  const text = capped.result.content[0].text;
+  assert.match(text, /candidate cap reached \(2 files\)/);
+
+  const tools = handleMessage(request(14, 'tools/list')).result.tools;
+  for (const tool of tools) {
+    assert.ok(tool.inputSchema.properties.maxFiles, `${tool.name} should expose maxFiles`);
+  }
 });

@@ -368,20 +368,39 @@ before reading many files and shows which mode to use for each situation.
 
 ### MCP server
 
-`contextpack-mcp` exposes `pack_context` and `pack_overview` over stdio. It has
-no runtime dependencies and runs locally. Add it to OpenCode with:
+`contextpack-mcp` exposes `pack_context`, `pack_overview`, `check_secrets`,
+`search_context` and `context_expand` over stdio. It has no runtime dependencies
+and runs locally. Add it to OpenCode with:
 
 ~~~bash
 opencode mcp add contextpack --global -- npx -y -p contextpack-cli@latest contextpack-mcp
 opencode mcp list
 ~~~
 
+For clients that use an `mcpServers` JSON block (Cursor, Claude Desktop and
+similar), the equivalent server entry is:
+
+~~~json
+{
+  "mcpServers": {
+    "contextpack": {
+      "command": "npx",
+      "args": ["-y", "-p", "contextpack-cli@latest", "contextpack-mcp"]
+    }
+  }
+}
+~~~
+
 `search_context` ranks files and shows the most relevant snippets for a query (no full pack) — use it when scope is unclear, then pass `include`/`focus`/`facts` to `pack_context`.
 `context_expand` returns a specific repo-relative file range, or expands a named symbol (function/class/const/etc.) to its definition range. Use after `search_context`/`pack_overview` when you know the path, symbol, or line range. It rejects files outside the repo root and redacts secrets by default.
-`pack_overview` lists candidate paths and token costs without file contents.
-`pack_context` returns the compact pack for a question. All tools redact secrets by
-default; `pack_context` accepts the same tuning options as `--auto`. Pass `facts` to
-`pack_context` when the answer must contain exact identifiers or strings.
+`pack_overview` lists candidate paths and token costs without file contents, so
+an agent can choose an `include` or `exclude` pattern before packing.
+`pack_context` returns the compact pack for a question. `check_secrets` reports
+high-confidence secret locations (file, line, rule — never the secret value)
+before you pack or share a repository. All tools are read-only, redact secrets
+by default where content is returned, and accept the same tuning options as
+`--auto`. Pass `facts` to `pack_context` when the answer must contain exact
+identifiers or strings.
 
 ---
 
