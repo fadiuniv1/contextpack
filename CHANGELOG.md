@@ -6,6 +6,33 @@ All notable changes to this project are documented here. This project follows
 
 ## [Unreleased]
 
+### Added
+
+- `--search <query>` CLI mode to rank relevant files/snippets before packing (no full context), with `--search-limit`.
+- MCP `search_context` tool for query-driven file/snippet discovery before `pack_context`.
+- MCP `context_expand` tool to read a repo-relative file range or expand a named symbol, with secret redaction and root-safety.
+- Local symbol index: extracts function/class/const/type definitions; uses Node built-in SQLite (`node:sqlite`) when available, otherwise an in-memory zero-dependency fallback.
+- `docs/proof-demo.md`: reproducible real-repo proof scene backed by `npm test` + `npm run realcheck`.
+- Optional semantic re-ranking: `--semantic` / `searchContextSemantic`, pluggable async `embed`, OpenAI-compatible env provider, local-first deterministic default.
+- Optional exact-tokenizer injection: `setTokenizer`, preserving the built-in zero-dep local estimate unless a caller supplies a synchronous adapter.
+- `mainAsync` CLI entry; `bin/contextpack.js` uses it. Package exports for `search`, `expand`, `semantic-search`, `symbol-index`, `tokens`.
+
+### Changed
+
+- Search output shows match line ranges; search snippets/query output are secret-redacted by default; `--no-redact` can disable it.
+- `--no-gitignore` is honored for `--search`.
+- Sharpened positioning as a zero-dependency, local-first context compiler (README comparison, when-to-use guidance).
+- CLI accepts `--copy` as a clipboard alias; command reference now documents `-c/--copy` and `--strict-redact`.
+- Realcheck now runs 12 active contextpack/issuegap scenarios; removed optional ToolReplay scenario.
+
+### Fixed
+
+- Search no longer lists files with no query term hits.
+- `context_expand` root containment follows platform case semantics.
+- Redaction lookbehinds are fixed-length for older V8 compatibility.
+- Secret redaction no longer scrubs GitHub OIDC `id-token` permissions.
+- `search_context` / `expandContext` avoid relying on un-indexed file contents for symbol matching.
+
 ## [0.7.3] - 2026-12-04
 
 ### Added
@@ -174,3 +201,5 @@ All notable changes to this project are documented here. This project follows
 - Markdown, plain text and JSON output formats.
 - Secret redaction for common key formats and private key blocks.
 - Zero runtime dependencies and a Node.js test suite.
+- Secret redaction no longer scrubs GitHub OIDC `id-token` permissions.
+

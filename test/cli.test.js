@@ -36,6 +36,10 @@ test('clipboard and strict redaction flags parse', () => {
   assert.equal(options.strictRedact, true);
 });
 
+test('--copy is a clipboard alias', () => {
+  assert.equal(parseArgs(['--copy']).clipboard, true);
+});
+
 test('clipboard cannot be combined with out', () => {
   assert.throws(() => parseArgs(['-c', '-o', 'context.md']), /cannot be combined/);
 });

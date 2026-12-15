@@ -1,7 +1,7 @@
 {
   "name": "contextpack-cli",
   "version": "0.7.3",
-  "description": "Pack a repository into a token-budgeted Markdown file for LLMs and coding agents. Zero dependencies.",
+  "description": "Zero-dependency, local-first context compiler for LLMs and coding agents. Packs the smallest useful repo context into a token-budgeted prompt with redaction, facts, and headroom.",
   "type": "module",
   "bin": {
     "contextpack": "bin/contextpack.js",
@@ -14,7 +14,12 @@
     "./auto": "./src/auto.js",
     "./coverage": "./src/coverage.js",
     "./scope": "./src/scope.js",
-    "./mcp": "./src/mcp.js"
+    "./mcp": "./src/mcp.js",
+    "./search": "./src/search.js",
+    "./expand": "./src/expand.js",
+    "./tokens": "./src/tokens.js",
+    "./semantic-search": "./src/semantic-search.js",
+    "./symbol-index": "./src/symbol-index.js"
   },
   "files": [
     "bin",
@@ -56,7 +61,15 @@
     "context-window",
     "token-saving",
     "llmops",
-    "ai-codebase"
+    "ai-codebase",
+    "context-compiler",
+    "context-engineering",
+    "codebase",
+    "deterministic",
+    "local-first",
+    "secret-redaction",
+    "mcp-server",
+    "developer-tools"
   ],
   "license": "MIT",
   "repository": {

@@ -8,9 +8,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
-const BIN = new URL('../bin/contextpack-mcp.js', import.meta.url).pathname
-  .replace(/^\/(?=[A-Za-z]:)/, '');
+const BIN = fileURLToPath(new URL('../bin/contextpack-mcp.js', import.meta.url));
+
+function stop(child) {
+  if (child.exitCode !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    child.once('exit', resolve);
+    child.kill();
+  });
+}
 
 function startServer(root) {
   const child = spawn(process.execPath, [BIN], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -53,8 +61,7 @@ test('MCP server end-to-end: initialize, tools/list, pack_context, check_secrets
   const root = makeFixture();
   const { child, request } = startServer(root);
   t.after(async () => {
-    child.kill();
-    await new Promise((resolve) => child.on('exit', resolve));
+    await stop(child);
     try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }); } catch { /* Windows handles */ }
   });
 
@@ -64,7 +71,7 @@ test('MCP server end-to-end: initialize, tools/list, pack_context, check_secrets
 
   const list = await request('tools/list');
   const names = list.result.tools.map((tool) => tool.name);
-  assert.deepEqual(names.sort(), ['check_secrets', 'pack_context', 'pack_overview'].sort());
+  assert.deepEqual(names.sort(), ['check_secrets', 'pack_context', 'pack_overview', 'search_context', 'context_expand'].sort());
 
   const packed = await request('tools/call', {
     name: 'pack_context',
@@ -84,8 +91,7 @@ test('MCP server end-to-end: check_secrets finds locations without leaking value
   fs.writeFileSync(path.join(root, 'config.js'), `export const token = '${secret}';\n`);
   const { child, request } = startServer(root);
   t.after(async () => {
-    child.kill();
-    await new Promise((resolve) => child.on('exit', resolve));
+    await stop(child);
     try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }); } catch { /* Windows handles */ }
   });
 
@@ -103,8 +109,7 @@ test('MCP server end-to-end: pack_context redacts secrets in output', async (t) 
   fs.writeFileSync(path.join(root, 'config.js'), `export const token = '${secret}';\n`);
   const { child, request } = startServer(root);
   t.after(async () => {
-    child.kill();
-    await new Promise((resolve) => child.on('exit', resolve));
+    await stop(child);
     try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }); } catch { /* Windows handles */ }
   });
 

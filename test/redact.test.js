@@ -9,6 +9,11 @@ test('redacts key/value secrets but keeps the key name', () => {
   assert.match(output, /PORT=3000/);
 });
 
+test('does not mistake GitHub OIDC id-token permissions for secrets', () => {
+  const input = 'permissions:\n  id-token: write\n  contents: read\nid_token: read\n';
+  assert.equal(redactSecrets(input), input);
+});
+
 test('redacts JSON-quoted secrets', () => {
   const input = '{"api_key": "supersecretvalue123", "port": 3000}';
   const output = redactSecrets(input);

@@ -3,7 +3,6 @@ import path from 'node:path';
 /** Shared real-world task corpus for both the local and model-backed checks. */
 const cp = process.cwd();
 const ig = path.resolve(cp, '..', 'issuegap');
-const tr = path.resolve(cp, '..', 'ToolReplay');
 
 export const REAL_TASKS = [
   {
@@ -101,13 +100,5 @@ export const REAL_TASKS = [
     question: 'How does the shell command injection probe prove caller-controlled shell commands?',
     oracle: ['src/issuegap/probes/shell_command_injection.py'],
     facts: ['shell=True', 'SHELL_CALLS', 'MARKER', 'issuegap_probe; echo injected'],
-  },
-  {
-    id: 'tr-hash-chain',
-    repo: tr,
-    name: 'ToolReplay: SHA-256 hash chain',
-    question: 'How does ToolReplay seal records into a SHA-256 hash chain?',
-    oracle: ['src/toolreplay/chain.py'],
-    facts: ['hashlib.sha256', 'GENESIS', 'SEALED_FIELDS', 'Anchor'],
   },
 ];
