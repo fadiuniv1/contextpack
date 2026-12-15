@@ -16,9 +16,12 @@ function clamp(value, min, max) {
 }
 
 function insideRoot(rootReal, targetReal) {
-  const root = rootReal.toLowerCase();
-  const target = targetReal.toLowerCase();
-  return target === root || target.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
+  // path.relative is case-insensitive on Windows and case-sensitive elsewhere,
+  // which matches each platform's filesystem semantics.
+  const rel = path.relative(rootReal, targetReal);
+  if (!rel) return true;
+  if (path.isAbsolute(rel)) return false;
+  return !rel.split(path.sep).includes('..');
 }
 
 function resolveInsideRoot(root, file) {

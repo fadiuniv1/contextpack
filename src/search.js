@@ -69,7 +69,7 @@ function score(rel, content, terms, context) {
   }
   const ext = path.extname(rel).toLowerCase();
   if (SOURCE_EXT.has(ext) || (docsWanted && DOC_EXT.has(ext))) s += 10;
-  return s;
+  return { score: s, hits };
 }
 
 export function searchContext(root, options = {}) {
@@ -110,12 +110,13 @@ export function searchContext(root, options = {}) {
     .map((item) => {
       let text = '';
       try { text = fs.readFileSync(item.abs, 'utf8'); } catch { return null; }
-      const s = score(item.rel, text, terms, context);
+      const { score: s, hits } = score(item.rel, text, terms, context);
       const snip = snippetFor(text, terms, snippetLines);
       const snippet = redactSecrets(snip.text, context.redact !== false);
       return {
         path: item.rel,
         score: s,
+        hits,
         tokens: estimateTokens(text),
         lines: countLines(text),
         kind: classifyFile(item.rel),
@@ -125,7 +126,7 @@ export function searchContext(root, options = {}) {
       };
     })
     .filter(Boolean)
-    .filter((r) => (terms.length === 0 ? true : r.score > -100))
+    .filter((r) => terms.length === 0 || r.hits > 0)
     .sort((a, b) => b.score - a.score || a.tokens - b.tokens || a.path.localeCompare(b.path))
     .slice(0, limit);
 

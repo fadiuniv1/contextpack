@@ -6,10 +6,6 @@ All notable changes to this project are documented here. This project follows
 
 ## [Unreleased]
 
-### Changed
-
-- Realcheck now runs 12 active contextpack/issuegap scenarios; removed optional ToolReplay scenario.
-
 ### Added
 
 - `--search <query>` CLI mode to rank relevant files/snippets before packing (no full context), with `--search-limit`.
@@ -25,12 +21,16 @@ All notable changes to this project are documented here. This project follows
 
 - Search output shows match line ranges; search snippets/query output are secret-redacted by default; `--no-redact` can disable it.
 - `--no-gitignore` is honored for `--search`.
-- `formatSearch` prints `match lines X-Y`.
 - Sharpened positioning as a zero-dependency, local-first context compiler (README comparison, when-to-use guidance).
 - CLI accepts `--copy` as a clipboard alias; command reference now documents `-c/--copy` and `--strict-redact`.
+- Realcheck now runs 12 active contextpack/issuegap scenarios; removed optional ToolReplay scenario.
 
 ### Fixed
 
+- Search no longer lists files with no query term hits.
+- `context_expand` root containment follows platform case semantics.
+- Redaction lookbehinds are fixed-length for older V8 compatibility.
+- Secret redaction no longer scrubs GitHub OIDC `id-token` permissions.
 - `search_context` / `expandContext` avoid relying on un-indexed file contents for symbol matching.
 
 ## [0.7.3] - 2026-12-04
@@ -202,3 +202,4 @@ All notable changes to this project are documented here. This project follows
 - Secret redaction for common key formats and private key blocks.
 - Zero runtime dependencies and a Node.js test suite.
 - Secret redaction no longer scrubs GitHub OIDC `id-token` permissions.
+

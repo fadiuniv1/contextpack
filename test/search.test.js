@@ -23,6 +23,16 @@ test('searchContext ranks relevant files and returns snippets', () => {
   assert.match(result.results[0].snippet, /refreshToken/);
 });
 
+test('search drops files with no query term hits', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'contextpack-search-nohits-'));
+  fs.writeFileSync(path.join(dir, 'match.js'), 'export function uniqueNeedle() {}\n');
+  fs.writeFileSync(path.join(dir, 'unrelated.js'), 'export function somethingElse() {}\n');
+  const result = searchContext(dir, { query: 'uniqueNeedle', limit: 10 });
+  const paths = result.results.map((r) => r.path);
+  assert.ok(paths.includes('match.js'), paths.join(','));
+  assert.ok(!paths.includes('unrelated.js'), paths.join(','));
+});
+
 test('search honors gitignore and can disable it', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'contextpack-search-gitignore-'));
   fs.writeFileSync(path.join(dir, '.gitignore'), 'ignored.js\n');

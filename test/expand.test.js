@@ -88,5 +88,14 @@ test('expandContext redacts secrets and rejects paths outside root', () => {
   const result = expandContext(dir, { file: 'src/a.js' });
   assert.ok(!result.text.includes('supersecretvalue'));
   assert.match(result.text, /\[REDACTED\]/);
-  assert.throws(() => expandContext(dir, { file: '../outside.js' }), /outside repository root|File not found/);
+
+  // An existing file outside the root must still be rejected by containment.
+  const sibling = path.join(path.dirname(dir), `${path.basename(dir)}-sibling.js`);
+  fs.writeFileSync(sibling, 'outside\n');
+  try {
+    assert.throws(() => expandContext(dir, { file: sibling }), /outside repository root/);
+    assert.throws(() => expandContext(dir, { file: '../outside.js' }), /outside repository root|File not found/);
+  } finally {
+    fs.rmSync(sibling, { force: true });
+  }
 });
